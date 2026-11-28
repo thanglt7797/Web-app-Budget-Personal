@@ -54,6 +54,7 @@ const call = async (method, body, url, hdr) => { const res = mockRes(); await ha
   for (let i = 0; i < 25; i++) { r = await call('POST', '{"action":"login","email":"a@b.c","password":"x"}', null, { 'x-forwarded-for': '1.2.3.4' }); if (r.res.code === 429) blocked++; }
   ok(blocked === 5, 'đăng nhập: tối đa 20 lần / 10 phút / IP (' + blocked + ' bị chặn)');
   r = await call('POST', '{"action":"login"}', null, { 'x-forwarded-for': '5.6.7.8' }); ok(r.res.code !== 429, 'IP khác không bị ảnh hưởng');
+  seen = null; r = await call('POST', '{"action":"forgotPassword","email":"a@b.c"}', null, { 'x-forwarded-for': '9.9.9.9' }); ok(seen && r.j.ok, 'hành động forgotPassword đi qua proxy');
   delete process.env.GAS_KEY;
   console.error = realErr;
   console.log(`Tất cả ${n} kiểm thử proxy đạt`);

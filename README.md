@@ -146,6 +146,13 @@ Ghi dữ liệu: app cập nhật ngay trên máy rồi đồng bộ lên Google
 | Làm đầy Sheet / quá tải | Yêu cầu ≤ 3 MB, ≤ 40 thao tác, ≤ 5.000 dòng / lần, ≤ 30.000 dòng / bảng / người, ô chữ ≤ 2.000 ký tự |
 | Mã độc chèn vào trang (XSS), nhúng trang vào web khác | Mọi dữ liệu hiển thị đều được escape; Content-Security-Policy chỉ cho chạy script của chính trang; chặn iframe; proxy chỉ nhận Origin của trang |
 | Đổi mật khẩu khi nghi lộ | Đổi mật khẩu sẽ đăng xuất mọi thiết bị khác |
+| Quên mật khẩu bị lợi dụng để dò email / spam | Trả lời giống nhau với mọi email; giới hạn tần suất; mã băm, 30 phút, 5 lần thử, dùng 1 lần |
+
+**Quên mật khẩu**
+- Màn hình Đăng nhập → *Quên mật khẩu?* → nhập email → Apps Script gửi **mã tạm 10 ký tự** (hiệu lực 30 phút, dùng 1 lần) từ Gmail của chủ Google Sheet (giới hạn Gmail thường: 100 email/ngày).
+- Nhập mã vào ô mật khẩu để đăng nhập → app **bắt buộc đặt mật khẩu mới** (chưa đặt thì không đọc/ghi được dữ liệu, kể cả tải lại trang) → mật khẩu mới được lưu, mật khẩu cũ và mã tạm hết hiệu lực, các thiết bị khác bị đăng xuất.
+- Chống lạm dụng: luôn trả lời giống nhau dù email có đăng ký hay không; mỗi email cách nhau ≥ 1 phút, tối đa 5 mã/giờ, toàn hệ thống 50 mã/giờ; đoán sai mã 5 lần là mã bị huỷ; mã chỉ lưu dạng băm trong bộ nhớ đệm của Apps Script.
+- Lần đầu cập nhật lên bản 1.3: chạy lại hàm `setup` để cấp quyền **gửi email**.
 
 **Việc chủ ứng dụng cần làm**
 1. Google Sheet: **Chia sẻ → Quyền truy cập chung → Bị hạn chế**. Không chia sẻ link Sheet/Apps Script cho ai.

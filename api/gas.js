@@ -20,7 +20,7 @@ function normalize(url) {
   return u;
 }
 
-const ACTIONS = new Set(['ping', 'register', 'login', 'logout', 'me', 'load', 'market', 'refreshMarket', 'save', 'remove', 'replace', 'batch', 'changePassword', 'deleteAllData', 'deleteAccount']);
+const ACTIONS = new Set(['ping', 'register', 'login', 'logout', 'me', 'load', 'market', 'refreshMarket', 'save', 'remove', 'replace', 'batch', 'changePassword', 'deleteAllData', 'deleteAccount', 'forgotPassword', 'setNewPassword']);
 const MAX_BODY = 3 * 1024 * 1024;
 const DEFAULT_ORIGINS = ['https://fingolden.online', 'https://www.fingolden.online'];
 
@@ -38,7 +38,7 @@ function originAllowed(origin, host) {
 const HITS = new Map();
 function rateLimited(ip, action) {
   const now = Date.now(); const win = 10 * 60 * 1000;
-  const auth = action === 'login' || action === 'register' || action === 'changePassword' || action === 'deleteAccount';
+  const auth = ['login', 'register', 'changePassword', 'deleteAccount', 'forgotPassword', 'setNewPassword'].includes(action);
   const key = ip + '|' + (auth ? 'auth' : 'all'); const max = auth ? 20 : 600;
   const arr = (HITS.get(key) || []).filter((t) => now - t < win);
   arr.push(now); HITS.set(key, arr);

@@ -35,7 +35,7 @@ function makeSheet(name) {
 }
 const sheets = {};
 const ss = { getName: () => 'Test DB', getUrl: () => 'x', getSheetByName: (n) => sheets[n] || null, insertSheet: (n) => (sheets[n] = makeSheet(n)) };
-const cache = {}; const triggers = []; const fetched = []; const props = {};
+const cache = {}; const triggers = []; const fetched = []; const props = {}; const mails = [];
 const TYGIA = `<html><head><title>Tỷ giá USD chợ đen hôm nay 27-11-2026</title></head><body><nav>giá usd chợ đen</nav>
 <table><tr><td>Vietcombank</td><td>25,600</td><td>26,010</td></tr></table>
 <h2><a href="/">Gi&aacute; đô la chợ đen</a></h2><table><tr><th></th><th>Mua vào</th><th>Bán ra</th></tr>
@@ -68,6 +68,7 @@ const ctx = {
   ScriptApp: { getProjectTriggers: () => [], deleteTrigger: () => {}, newTrigger: () => { const b = { timeBased: () => b, everyDays: () => b, atHour: () => b, inTimezone: () => b, create: () => (triggers.push(1), b) }; return b; } },
   UrlFetchApp: { fetch: (url, o) => { fetched.push(url); const r = FIXTURES(url, o); return { getResponseCode: () => r[0], getContentText: () => r[1] }; } },
   Logger: { log: () => {} },
+  MailApp: { sendEmail: (o) => { mails.push(o); } },
   console,
 };
 vm.createContext(ctx);
@@ -202,6 +203,64 @@ ok(!call({ action: 'deleteAccount', token: s1, password: 'sai' }).ok, 'xoá tài
 ok(call({ action: 'deleteAccount', token: s1, password: 'secret10' }).ok, 'xoá tài khoản');
 ok(!call({ action: 'load', token: s1 }).ok && !call({ action: 'login', email: 'evil@x.com', password: 'secret10' }).ok && !raw('Users').includes('evil@x.com') && !sheets.Transactions.data.some((r) => r[0] === ev.user.user_id), 'tài khoản, phiên và dữ liệu đã bị xoá hết');
 ok(!/Bảng không tồn tại: |Hành động không hỗ trợ: /.test(JSON.stringify(call({ action: 'hack', token: tb }))), 'thông báo lỗi không phản chiếu dữ liệu đầu vào');
+
+// ================================================================ QUÊN MẬT KHẨU
+console.log('--- quên mật khẩu');
+const clr = () => Object.keys(cache).filter((k) => /^rst|^fail_|^reg_/.test(k)).forEach((k) => delete cache[k]);
+clr(); delete cache.reg_count;
+const fu = call({ action: 'register', email: 'forget@x.com', password: 'oldpass1', name: '<b>Lan</b>' });
+const fOther = call({ action: 'login', email: 'forget@x.com', password: 'oldpass1' }).token;
+mails.length = 0;
+const nf = call({ action: 'forgotPassword', email: 'nobody@x.com' });
+ok(nf.ok && mails.length === 0, 'email chưa đăng ký: trả lời giống hệt, không gửi mail');
+const fp = call({ action: 'forgotPassword', email: 'Forget@x.com' });
+ok(fp.ok && fp.message === nf.message && mails.length === 1 && mails[0].to === 'forget@x.com', 'email đã đăng ký: gửi mã tới đúng địa chỉ, cùng câu trả lời');
+const code = (mails[0].body.match(/: ([A-Z2-9]{10})\n/) || [])[1];
+ok(code && mails[0].htmlBody.includes(code), 'email chứa mã tạm 10 ký tự');
+ok(mails[0].htmlBody.includes('&lt;b&gt;Lan') && !mails[0].htmlBody.includes('<b>Lan'), 'tên trong email được escape (chống chèn HTML)');
+ok(!JSON.stringify(cache).includes(code) && !raw('Users').includes(code), 'mã tạm không lưu dạng rõ');
+ok(/1 phút/.test(call({ action: 'forgotPassword', email: 'forget@x.com' }).error) && mails.length === 1, 'gửi lại ngay bị chặn (đợi 1 phút)');
+ok(call({ action: 'login', email: 'forget@x.com', password: 'oldpass1' }).ok, 'mật khẩu cũ vẫn dùng được khi chưa đổi');
+ok(!call({ action: 'login', email: 'forget@x.com', password: code.toLowerCase().replace(/./, 'z') }).ok, 'mã sai bị từ chối');
+const lc = call({ action: 'login', email: 'forget@x.com', password: code.toLowerCase() });
+ok(lc.ok && lc.mustChangePassword === true, 'đăng nhập bằng mã tạm → bắt buộc đổi mật khẩu');
+ok(!call({ action: 'load', token: fOther }).ok, 'đăng nhập bằng mã tạm đăng xuất mọi phiên cũ');
+const ld2 = call({ action: 'load', token: lc.token });
+ok(!ld2.ok && /^MUST_CHANGE:/.test(ld2.error), 'chưa đổi mật khẩu: không đọc được dữ liệu');
+ok(/^MUST_CHANGE:/.test(call({ action: 'save', token: lc.token, table: 'Budget', rows: [{ id: 'b1' }] }).error), 'chưa đổi mật khẩu: không ghi được dữ liệu');
+ok(call({ action: 'me', token: lc.token }).mustChangePassword === true, 'me báo cần đổi mật khẩu');
+delete cache['mc_' + fu.user.user_id];
+ok(/^MUST_CHANGE:/.test(call({ action: 'load', token: lc.token }).error), 'vẫn bắt đổi mật khẩu dù bộ nhớ đệm mất (đọc cờ trong Sheet)');
+ok(!call({ action: 'login', email: 'forget@x.com', password: code }).ok, 'mã tạm chỉ dùng được 1 lần');
+ok(!call({ action: 'setNewPassword', token: lc.token, newPassword: '123' }).ok, 'mật khẩu mới quá ngắn bị từ chối');
+ok(call({ action: 'setNewPassword', token: lc.token, newPassword: 'brandnew9' }).ok, 'đặt mật khẩu mới');
+ok(call({ action: 'load', token: lc.token }).ok, 'đặt xong: dùng app bình thường với phiên hiện tại');
+ok(call({ action: 'login', email: 'forget@x.com', password: 'brandnew9' }).ok && !call({ action: 'login', email: 'forget@x.com', password: 'oldpass1' }).ok, 'mật khẩu mới được lưu, mật khẩu cũ hết hiệu lực');
+ok(String(sheets.Users.data.find((r) => r[1] === 'forget@x.com')[7]) === '', 'cờ bắt đổi mật khẩu đã xoá');
+ok(!call({ action: 'setNewPassword', token: lc.token, newPassword: 'another99' }).ok, 'không đặt mật khẩu không cần mật khẩu cũ khi không ở trạng thái quên');
+// đoán mã: tối đa 5 lần
+clr(); mails.length = 0; call({ action: 'forgotPassword', email: 'forget@x.com' });
+const code2 = (mails[0].body.match(/: ([A-Z2-9]{10})\n/) || [])[1];
+for (let i = 0; i < 5; i++) call({ action: 'login', email: 'forget@x.com', password: 'WRONGCODE' + i });
+delete cache['fail_forget@x.com'];
+ok(!call({ action: 'login', email: 'forget@x.com', password: code2 }).ok, 'sau 5 lần đoán sai, mã bị huỷ');
+// mã hết hạn
+clr(); mails.length = 0; call({ action: 'forgotPassword', email: 'forget@x.com' });
+const code3 = (mails[0].body.match(/: ([A-Z2-9]{10})\n/) || [])[1];
+const rk = Object.keys(cache).find((k) => /^rst_[0-9a-f]{64}$/.test(k)); const rv = JSON.parse(cache[rk]); rv.exp = Date.now() - 1; cache[rk] = JSON.stringify(rv);
+ok(!call({ action: 'login', email: 'forget@x.com', password: code3 }).ok, 'mã quá 30 phút hết hiệu lực');
+// đổi mật khẩu thường thì mã tạm đang chờ bị huỷ
+clr(); mails.length = 0; call({ action: 'forgotPassword', email: 'forget@x.com' });
+const code4 = (mails[0].body.match(/: ([A-Z2-9]{10})\n/) || [])[1];
+const tk = call({ action: 'login', email: 'forget@x.com', password: 'brandnew9' }).token;
+call({ action: 'changePassword', token: tk, oldPassword: 'brandnew9', newPassword: 'brandnew10' });
+ok(!call({ action: 'login', email: 'forget@x.com', password: code4 }).ok, 'đổi mật khẩu thường làm mã tạm đang chờ hết hiệu lực');
+// giới hạn số lần gửi
+clr(); mails.length = 0; let sent = 0;
+for (let i = 0; i < 7; i++) { Object.keys(cache).filter((k) => k.startsWith('rstgap_')).forEach((k) => delete cache[k]); if (call({ action: 'forgotPassword', email: 'forget@x.com' }).ok) sent++; }
+ok(sent === 5 && mails.length === 5, 'tối đa 5 mã / email / giờ (' + sent + ')');
+ok(!call({ action: 'forgotPassword', email: 'bad' }).ok, 'email sai định dạng bị từ chối');
+props.API_KEY = 'k'; ok(call({ action: 'forgotPassword', email: 'forget@x.com' }).code === 'FORBIDDEN', 'gọi thẳng Apps Script để gửi mail bị chặn khi có API_KEY'); delete props.API_KEY;
 
 console.log(fails ? fails + ' lỗi' : 'Tất cả kiểm thử backend đạt');
 process.exit(fails ? 1 : 0);

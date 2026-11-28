@@ -16,12 +16,15 @@
  *  5. Copy URL dạng https://script.google.com/macros/s/.../exec → dán vào biến GAS_URL trên Vercel
  */
 
-var APP_VERSION = '1.2.0';
+var APP_VERSION = '1.3.0';
 var SESSION_DAYS = 30;
 var HASH_ROUNDS = 300;          // định dạng cũ (v1) – tự nâng cấp lên v2 khi đăng nhập
 var HASH2_ROUNDS = 1000;        // v2: HMAC-SHA256 với khoá bí mật PEPPER (Script Properties, không nằm trong Sheet)
 // Giới hạn chống phá hoại / làm đầy Sheet
 var LIMITS = { body: 3000000, ops: 40, rows: 5000, ids: 5000, cell: 2000, idLen: 80, rowsPerTable: 30000, regPerHour: 10 };
+// Quên mật khẩu: mã tạm gửi qua email, dùng làm mật khẩu đăng nhập 1 lần rồi bắt buộc đặt mật khẩu mới
+var RESET = { ttlMin: 30, tries: 5, gapSec: 60, perEmailHour: 5, globalHour: 50 };
+var APP_NAME = 'Kế hoạch tài chính';
 
 var TABLES = {
   Accounts: ['id', 'name', 'asset_class', 'valuation', 'opening_balance', 'note', 'credit_limit', 'interest_rate', 'sort', 'role', 'bank_balance'],
@@ -44,7 +47,7 @@ var NUMERIC = ['opening_balance', 'credit_limit', 'interest_rate', 'sort', 'bank
   'bonus_main_months', 'bonus_side_months', 'dependents', 'gross_manual', 'gross', 'ratio', 'coef', 'recovery', 'housing', 'food', 'living', 'social', 'health',
   'education', 'travel', 'family', 'obligations', 'advances', 'taxes', 'other', 'big1', 'big2', 'big3', 'total', 'months', 'paid_count', 'price', 'qty', 'fee', 'auto_price', 'buy', 'sell'];
 var SYS = {
-  Users: ['user_id', 'email', 'name', 'pass_hash', 'salt', 'created_at', 'last_login'],
+  Users: ['user_id', 'email', 'name', 'pass_hash', 'salt', 'created_at', 'last_login', 'must_change'],
   Sessions: ['token', 'user_id', 'created_at', 'expires_at'],
   MarketPrices: ['code', 'kind', 'date', 'buy', 'sell', 'price', 'source', 'updated_at', 'error'],
   MarketHistory: ['date', 'code', 'kind', 'buy', 'sell', 'price', 'source', 'updated_at'],
@@ -123,11 +126,17 @@ function handle_(req) {
     case 'ping': return { ok: true, version: APP_VERSION, sheet: ss_().getName() };
     case 'register': return register_(req);
     case 'login': return login_(req);
+    case 'forgotPassword': return forgotPassword_(req);
   }
   var uid = auth_(req.token);
   switch (a) {
     case 'logout': return logout_(req.token);
-    case 'me': return { ok: true, user: publicUser_(findUser_('user_id', uid)) };
+    case 'setNewPassword': return setNewPassword_(uid, req);
+    case 'me': { var me = findUser_('user_id', uid); return { ok: true, user: publicUser_(me), mustChangePassword: mustChange_(uid, me) }; }
+  }
+  // Đăng nhập bằng mã tạm: chỉ được đặt mật khẩu mới, chưa được đọc/ghi dữ liệu
+  if (mustChange_(uid, a === 'load' ? findUser_('user_id', uid) : null)) throw new Error('MUST_CHANGE: Vui lòng đặt mật khẩu mới trước khi tiếp tục');
+  switch (a) {
     case 'load': return { ok: true, tables: loadAll_(uid), user: publicUser_(findUser_('user_id', uid)), market: marketForClient_() };
     case 'market': return { ok: true, market: marketForClient_() };
     case 'refreshMarket': return refreshMarket_(req);
@@ -426,7 +435,7 @@ function register_(req) {
     var now = new Date().toISOString();
     var sh = sheet_('Users', SYS.Users);
     ensureCapacity_(sh, Math.max(1, sh.getLastRow()), 1);
-    sh.getRange(Math.max(1, sh.getLastRow()) + 1, 1, 1, SYS.Users.length).setValues([[uid, safeText_(email), safeText_(name), makeHash_(pw, salt), salt, now, now]]);
+    sh.getRange(Math.max(1, sh.getLastRow()) + 1, 1, 1, SYS.Users.length).setValues([[uid, safeText_(email), safeText_(name), makeHash_(pw, salt), salt, now, now, '']]);
     var token = newSession_(uid);
     return { ok: true, token: token, user: { user_id: uid, email: email, name: safeText_(name).replace(/^'/, ''), created_at: now }, isNew: true };
   });
@@ -440,11 +449,24 @@ function login_(req) {
   var fails = Number(cache.get(failKey) || 0);
   if (fails >= 10) throw new Error('Đăng nhập sai quá nhiều lần, thử lại sau 15 phút');
   var u = pw.length <= 200 ? findUser_('email', email) : null;
-  if (!u || !verifyHash_(pw, u.salt, u.pass_hash)) {
+  var viaReset = false;
+  if (u && !verifyHash_(pw, u.salt, u.pass_hash)) {
+    viaReset = checkResetCode_(email, pw);
+    if (!viaReset) u = null;
+  }
+  if (!u) {
     cache.put(failKey, String(fails + 1), 900);
     throw new Error('Email hoặc mật khẩu không đúng');
   }
   cache.remove(failKey);
+  if (viaReset) {
+    var shu = sheet_('Users', SYS.Users);
+    var mi = readSheet_(shu).headers.indexOf('must_change');
+    shu.getRange(u._row, mi + 1).setValue('1');
+    cache.put('mc_' + u.user_id, '1', 21600);
+    revokeSessions_(u.user_id, ''); // ai đang giữ phiên cũ đều bị đăng xuất
+    return withLock_(function () { return { ok: true, token: newSession_(u.user_id), user: publicUser_(u), mustChangePassword: true }; });
+  }
   var sh = sheet_('Users', SYS.Users);
   sh.getRange(u._row, SYS.Users.indexOf('last_login') + 1).setValue(new Date().toISOString());
   if (String(u.pass_hash).indexOf('v2$') !== 0) { // nâng cấp mật khẩu cũ lên v2
@@ -452,6 +474,95 @@ function login_(req) {
     sh.getRange(u._row, SYS.Users.indexOf('pass_hash') + 1, 1, 2).setValues([[makeHash_(pw, ns), ns]]);
   }
   return withLock_(function () { return { ok: true, token: newSession_(u.user_id), user: publicUser_(u) }; });
+}
+
+// ================================================================ QUÊN MẬT KHẨU
+function resetKey_(email) { return 'rst_' + sha256_(String(email).toLowerCase()); }
+function tempCode_() {
+  var abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // bỏ ký tự dễ nhầm (0/O, 1/I/L)
+  var hex = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+  var out = '';
+  for (var i = 0; i < 10; i++) out += abc.charAt(parseInt(hex.substr(i * 2, 2), 16) % abc.length);
+  return out;
+}
+function escHtml_(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+/** Gửi mã tạm qua email. Luôn trả cùng một câu trả lời (không tiết lộ email có tồn tại hay không). */
+function forgotPassword_(req) {
+  var email = String(req.email || '').trim().toLowerCase();
+  var generic = { ok: true, sent: true, message: 'Nếu email đã đăng ký, mã tạm đã được gửi. Mã có hiệu lực ' + RESET.ttlMin + ' phút.' };
+  if (email.length > 120 || !validEmail_(email)) throw new Error('Email không hợp lệ');
+  var cache = CacheService.getScriptCache();
+  var ek = sha256_(email);
+  if (cache.get('rstgap_' + ek)) throw new Error('Vui lòng đợi 1 phút trước khi gửi lại mã');
+  var per = Number(cache.get('rstcnt_' + ek) || 0);
+  var glob = Number(cache.get('rst_global') || 0);
+  if (per >= RESET.perEmailHour || glob >= RESET.globalHour) throw new Error('Đã gửi quá nhiều mã, vui lòng thử lại sau 1 giờ');
+  cache.put('rstgap_' + ek, '1', RESET.gapSec);
+  cache.put('rstcnt_' + ek, String(per + 1), 3600);
+  cache.put('rst_global', String(glob + 1), 3600);
+  var u = findUser_('email', email);
+  if (!u) return generic;
+  var code = tempCode_();
+  var salt = Utilities.getUuid();
+  cache.put(resetKey_(email), JSON.stringify({ h: hash2_(code, salt), s: salt, t: 0, exp: Date.now() + RESET.ttlMin * 60000 }), RESET.ttlMin * 60);
+  var name = escHtml_(String(u.name || '').replace(/^'/, '') || email);
+  MailApp.sendEmail({
+    to: email,
+    name: APP_NAME,
+    subject: APP_NAME + ' – mã đăng nhập tạm thời',
+    body: 'Chào ' + (u.name || email) + ',\n\nMã đăng nhập tạm thời của bạn: ' + code + '\n\n' +
+      'Dùng mã này thay cho mật khẩu ở màn hình Đăng nhập. Sau khi đăng nhập, ứng dụng sẽ yêu cầu bạn đặt mật khẩu mới.\n' +
+      'Mã có hiệu lực ' + RESET.ttlMin + ' phút và chỉ dùng được một lần. Mật khẩu cũ vẫn dùng được cho tới khi bạn đổi.\n\n' +
+      'Nếu bạn không yêu cầu, hãy bỏ qua email này.',
+    htmlBody: '<div style="font-family:Arial,sans-serif;font-size:15px;color:#15233f;line-height:1.5">' +
+      '<p>Chào ' + name + ',</p><p>Mã đăng nhập tạm thời của bạn:</p>' +
+      '<p style="font-size:26px;font-weight:bold;letter-spacing:4px;background:#f2f5f3;padding:12px 16px;display:inline-block;border-radius:8px">' + code + '</p>' +
+      '<p>Dùng mã này thay cho mật khẩu ở màn hình <b>Đăng nhập</b>. Sau khi đăng nhập, ứng dụng sẽ yêu cầu bạn đặt mật khẩu mới.</p>' +
+      '<p style="color:#5b6573;font-size:13px">Mã có hiệu lực ' + RESET.ttlMin + ' phút và chỉ dùng được một lần. Mật khẩu cũ vẫn dùng được cho tới khi bạn đổi. ' +
+      'Nếu bạn không yêu cầu, hãy bỏ qua email này.</p></div>',
+  });
+  return generic;
+}
+
+/** Kiểm tra mã tạm (tối đa 5 lần thử, dùng 1 lần) */
+function checkResetCode_(email, code) {
+  var cache = CacheService.getScriptCache();
+  var k = resetKey_(email);
+  var raw = cache.get(k);
+  if (!raw) return false;
+  var r; try { r = JSON.parse(raw); } catch (e) { cache.remove(k); return false; }
+  if (!r || Date.now() > r.exp || r.t >= RESET.tries) { cache.remove(k); return false; }
+  code = String(code || '').trim().toUpperCase();
+  if (code.length === 10 && safeEq_(hash2_(code, r.s), r.h)) { cache.remove(k); return true; }
+  r.t += 1;
+  if (r.t >= RESET.tries) cache.remove(k); else cache.put(k, JSON.stringify(r), Math.max(1, Math.round((r.exp - Date.now()) / 1000)));
+  return false;
+}
+
+function mustChange_(uid, user) {
+  var cache = CacheService.getScriptCache();
+  if (cache.get('mc_' + uid) === '1') return true;
+  if (user && String(user.must_change) === '1') { cache.put('mc_' + uid, '1', 21600); return true; }
+  return false;
+}
+
+/** Đặt mật khẩu mới sau khi đăng nhập bằng mã tạm (không cần mật khẩu cũ) */
+function setNewPassword_(uid, req) {
+  var u = findUser_('user_id', uid);
+  if (!u) throw new Error('AUTH: Phiên đăng nhập hết hạn, vui lòng đăng nhập lại');
+  if (!mustChange_(uid, u)) throw new Error('Hãy dùng chức năng Đổi mật khẩu (cần mật khẩu hiện tại)');
+  var pw = String(req.newPassword || '');
+  if (pw.length < 6) throw new Error('Mật khẩu mới tối thiểu 6 ký tự');
+  if (pw.length > 200) throw new Error('Mật khẩu quá dài');
+  var salt = Utilities.getUuid();
+  var sh = sheet_('Users', SYS.Users);
+  var hd = readSheet_(sh).headers;
+  sh.getRange(u._row, hd.indexOf('pass_hash') + 1, 1, 2).setValues([[makeHash_(pw, salt), salt]]);
+  sh.getRange(u._row, hd.indexOf('must_change') + 1).setValue('');
+  CacheService.getScriptCache().remove('mc_' + uid);
+  revokeSessions_(uid, req.token);
+  return { ok: true };
 }
 
 function changePassword_(uid, req) {
@@ -463,6 +574,7 @@ function changePassword_(uid, req) {
   var salt = Utilities.getUuid();
   var sh = sheet_('Users', SYS.Users);
   sh.getRange(u._row, SYS.Users.indexOf('pass_hash') + 1, 1, 2).setValues([[makeHash_(pw, salt), salt]]);
+  CacheService.getScriptCache().remove(resetKey_(u.email)); // mã tạm (nếu có) hết hiệu lực
   revokeSessions_(uid, req.token); // đăng xuất mọi thiết bị khác
   return { ok: true };
 }

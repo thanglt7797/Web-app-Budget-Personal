@@ -239,6 +239,7 @@
     } catch (e) {
       App.state.syncing = 0; App.state.syncErr = e.message; App.paintSync();
       if (e.code === 'AUTH') { App.toast('Phiên đăng nhập hết hạn, vui lòng đăng nhập lại', true); App.logout(true); }
+      else if (e.code === 'MUST_CHANGE') { API.markMustChange(); App.state.session = API.session(); App.render(); }
       else if (e.code === 'SERVER' && (App.state.failCount = (App.state.failCount || 0) + 1) >= 3) {
         // máy chủ từ chối cùng một thay đổi 3 lần: bỏ thay đổi đó để không chặn các thay đổi sau
         const bad = App.state.queue.shift(); App.state.failCount = 0; persist();
@@ -255,6 +256,7 @@
   };
 
   App.loadData = async () => {
+    if (App.state.session && App.state.session.mustChange) { App.render(); return; }
     App.state.loading = true; App.render();
     const s = App.state.session;
     // hiển thị ngay dữ liệu lưu tạm (nếu có) rồi tải bản mới
@@ -279,6 +281,7 @@
     } catch (e) {
       App.state.loading = false;
       if (e.code === 'AUTH') { App.logout(true); App.toast(e.message, true); return; }
+      if (e.code === 'MUST_CHANGE') { API.markMustChange(); App.state.session = API.session(); App.state.tables = null; App.render(); return; }
       if (!App.state.tables) { App.state.loadErr = e.message; }
       else App.toast('Đang dùng dữ liệu lưu tạm trên máy: ' + e.message, true);
       App.render();
@@ -375,6 +378,7 @@
     const root = document.getElementById('app');
     const s = App.state;
     if (!s.session) { root.innerHTML = App.views.auth(); App.bindAuth && App.bindAuth(root); return; }
+    if (s.session.mustChange) { root.innerHTML = App.views.mustChange(); App.bindMustChange(root); return; }
     if (s.loading && !s.tables) { root.innerHTML = `<div class="loading"><div><div class="spinner"></div>Đang tải dữ liệu từ Google Sheet…</div></div>`; return; }
     if (!s.tables) {
       root.innerHTML = `<div class="auth"><div class="err-box">${esc(s.loadErr || 'Không tải được dữ liệu')}</div><div class="btns"><button class="btn pri" data-act="reload">Thử lại</button><button class="btn" data-act="logout">Đăng xuất</button></div></div>`;

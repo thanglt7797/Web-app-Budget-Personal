@@ -41,7 +41,8 @@
       if (!res.ok) {
         if (MSG[res.code]) throw new ApiError(MSG[res.code], 'NO_SERVER');
         const msg = String(res.error || 'Lỗi không xác định');
-        throw new ApiError(msg.replace(/^AUTH:\s*/, ''), msg.startsWith('AUTH:') ? 'AUTH' : res.code || 'SERVER');
+        const pre = (msg.match(/^(AUTH|MUST_CHANGE):\s*/) || [])[1];
+        throw new ApiError(msg.replace(/^(AUTH|MUST_CHANGE):\s*/, ''), pre || res.code || 'SERVER');
       }
       return res;
     },
@@ -67,6 +68,7 @@
       const d = ldb();
       const pub = (u) => ({ user_id: u.user_id, email: u.email, name: u.name, created_at: u.created_at });
       if (p.action === 'ping') return { ok: true, local: true };
+      if (p.action === 'forgotPassword') throw new ApiError('Quên mật khẩu cần kết nối Google Sheet');
       if (p.action === 'register') {
         const email = String(p.email || '').trim().toLowerCase();
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ApiError('Email không hợp lệ');
@@ -106,6 +108,7 @@
           if (String(p.newPassword || '').length < 6) throw new ApiError('Mật khẩu mới tối thiểu 6 ký tự');
           me.salt = rid(); me.pass_hash = await sha(me.salt + p.newPassword); out = { ok: true }; break;
         case 'deleteAllData': d.data[uid] = {}; out = { ok: true }; break;
+        case 'setNewPassword': throw new ApiError('Không hỗ trợ ở chế độ phát triển');
         case 'deleteAccount':
           if ((await sha(me.salt + p.password)) !== me.pass_hash) throw new ApiError('Mật khẩu không đúng');
           d.users = d.users.filter((u) => u.user_id !== uid); delete d.data[uid];
@@ -129,7 +132,10 @@
       return API.backend().call(payload);
     },
     async register(email, password, name) { const r = await API.call('register', { email, password, name }); API.setSession({ token: r.token, user: r.user, mode: getConn().mode }); return r; },
-    async login(email, password) { const r = await API.call('login', { email, password }); API.setSession({ token: r.token, user: r.user, mode: getConn().mode }); return r; },
+    async login(email, password) { const r = await API.call('login', { email, password }); API.setSession({ token: r.token, user: r.user, mode: getConn().mode, mustChange: !!r.mustChangePassword }); return r; },
+    forgotPassword(email) { return API.call('forgotPassword', { email }); },
+    async setNewPassword(newPassword) { const r = await API.call('setNewPassword', { newPassword }); API.setSession(Object.assign(API.session() || {}, { mustChange: false })); return r; },
+    markMustChange() { API.setSession(Object.assign(API.session() || {}, { mustChange: true })); },
     async logout() { try { await API.call('logout'); } catch (e) { /* bỏ qua */ } API.setSession(null); },
     load() { return API.call('load'); },
     save(table, rows) { return API.call('save', { table, rows }); },
