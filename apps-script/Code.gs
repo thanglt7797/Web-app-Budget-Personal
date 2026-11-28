@@ -708,16 +708,23 @@ var thousand_ = function (v) { return v < 1000000 ? v * 1000 : v; }; // vàng: n
 /** USD chợ đen + vàng SJC + vàng nhẫn. Nguồn chính tygiausd.org, dự phòng chogia.vn và sjc.com.vn */
 function fetchFxGold_() {
   var out = {}, errors = [];
+  var gold = function (txt) {
+    var sjc = pairAfter_(txt, /Vàng\s*SJC/, 30000000, 2000000000, thousand_, 0);
+    if (sjc && !out.SJC) out.SJC = { kind: 'gold', buy: sjc.buy, sell: sjc.sell, source: 'tygiausd.org' };
+    var ring = pairAfter_(txt, /Vàng\s*nhẫn/, 30000000, 2000000000, thousand_, 0);
+    if (ring && !out.GOLD_RING) out.GOLD_RING = { kind: 'gold_ring', buy: ring.buy, sell: ring.sell, source: 'tygiausd.org' };
+  };
   try {
     var t = htmlText_(http_('https://tygiausd.org/ngoaite/USD'));
     var h = t.search(/Giá đô la chợ đen/i);
     var usd = pairAfter_(t, /USD\s*ch[ợơo]\s*đen/, 15000, 60000, same_, h > 0 ? h : 0) || pairAfter_(t, /USD\s*ch[ợơo]\s*đen/, 15000, 60000, same_, 0);
     if (usd) out.USD = { kind: 'fx', buy: usd.buy, sell: usd.sell, source: 'tygiausd.org' };
-    var sjc = pairAfter_(t, /Vàng\s*SJC/, 30000000, 2000000000, thousand_, 0);
-    if (sjc) out.SJC = { kind: 'gold', buy: sjc.buy, sell: sjc.sell, source: 'tygiausd.org' };
-    var ring = pairAfter_(t, /Vàng\s*nhẫn/, 30000000, 2000000000, thousand_, 0);
-    if (ring) out.GOLD_RING = { kind: 'gold_ring', buy: ring.buy, sell: ring.sell, source: 'tygiausd.org' };
+    gold(t);
   } catch (e) { errors.push('tygiausd.org: ' + e.message); }
+  // bảng giá vàng nằm ở trang chủ tygiausd.org (trang USD có thể không có)
+  if (!out.SJC || !out.GOLD_RING) {
+    try { gold(htmlText_(http_('https://tygiausd.org/'))); } catch (e) { errors.push('tygiausd.org (trang chủ): ' + e.message); }
+  }
   if (!out.USD) {
     try {
       var t2 = htmlText_(http_('https://chogia.vn/ngoai-te/usd-cho-den/'));

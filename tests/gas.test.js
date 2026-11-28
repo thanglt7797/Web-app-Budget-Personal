@@ -42,6 +42,7 @@ const TYGIA = `<html><head><title>Tỷ giá USD chợ đen hôm nay 27-11-2026</
 <tr><td><a href="/">USD ch&#7907; đen</a></td><td>26,460<span class="up">60</span></td><td>26,560<span class="up">70</span></td></tr></table>
 <table><tr><td>Vàng SJC</td><td>150,000<span class="down">-1,000</span></td><td>153,000<span>1,000</span></td></tr><tr><td>Vàng nhẫn</td><td>148,000</td><td>151,030</td></tr></table></body></html>`;
 function FIXTURES(url, o) {
+  if (url.includes('tygiausd.org/ngoaite')) return [200, TYGIA.replace(/<table><tr><td>Vàng SJC[\s\S]*?<\/table>/, '')]; // trang USD không có bảng vàng
   if (url.includes('tygiausd.org')) return [200, TYGIA];
   if (url.includes('kbsec') && url.includes('/FPT/')) return [200, JSON.stringify({ symbol: 'FPT', data_day: [{ t: '2026-11-26 00:00', c: '103500' }, { t: '2026-11-27 00:00', c: '104500' }] })];
   if (url.includes('kbsec')) return [500, 'err'];
