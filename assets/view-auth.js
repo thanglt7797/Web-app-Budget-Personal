@@ -18,7 +18,7 @@
         <div class="btns"><button class="btn pri block" type="submit" id="authBtn">${reg ? 'Tạo tài khoản' : 'Đăng nhập'}</button></div>
       </form>
       <div class="switchlink">${reg ? 'Đã có tài khoản?' : 'Chưa có tài khoản?'} <button type="button" id="authSwitch">${reg ? 'Đăng nhập' : 'Đăng ký'}</button></div>
-      <div class="conn-line"><span class="sync"></span><span>${API.getConn().mode === 'local' ? 'Chế độ phát triển: lưu trên trình duyệt' : 'Dữ liệu lưu trên Google Sheet'}</span></div>
+      ${API.getConn().mode === 'local' ? '<div class="conn-line"><span>Chế độ phát triển: lưu trên trình duyệt</span></div>' : ''}
     </div>`;
   };
   App.bindAuth = (root) => {

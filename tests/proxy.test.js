@@ -3,7 +3,7 @@ const assert = require('assert');
 const handler = require('../api/gas.js');
 let n = 0; const ok = (c, m) => { assert(c, m); n++; console.log('ok  ', m); };
 function mockRes() { const r = { headers: {}, code: 0, body: '' }; r.setHeader = (k, v) => { r.headers[k] = v; }; r.status = (c) => { r.code = c; return r; }; r.send = (b) => { r.body = b; return r; }; return r; }
-const call = async (method, body) => { const res = mockRes(); await handler({ method, body, headers: { 'x-gas-url': 'https://script.google.com/macros/s/EVIL/exec' } }, res); return { res, j: JSON.parse(res.body) }; };
+const call = async (method, body, url) => { const res = mockRes(); await handler({ method, body, url: url || '/api/gas', headers: { 'x-gas-url': 'https://script.google.com/macros/s/EVIL/exec' } }, res); return { res, j: JSON.parse(res.body) }; };
 (async () => {
   const realErr = console.error; console.error = () => {};
   const N = handler.normalize; const A = handler.ALLOWED;
@@ -34,6 +34,8 @@ const call = async (method, body) => { const res = mockRes(); await handler({ me
   global.fetch = async () => { throw new Error('ECONNRESET'); };
   r = await call('POST', '{"action":"ping"}'); ok(r.j.code === 'PROXY_ERROR' && !r.res.body.includes('REAL123'), 'lỗi mạng → PROXY_ERROR, không lộ link');
   r = await call('GET'); ok(r.j.configured === true && !r.res.body.includes('REAL123'), 'GET chỉ báo đã cấu hình, không trả link');
+  global.fetch = async (url) => ({ status: 200, url, text: async () => '{"ok":true,"version":"1.1.0","sheet":"DB"}' });
+  r = await call('GET', undefined, '/api/gas?ping=1'); ok(r.j.gas.ok && r.j.gas.sheet === 'DB' && !r.res.body.includes('REAL123'), 'GET ?ping=1 gọi thử Apps Script, không lộ link');
   r = await call('PUT', ''); ok(r.res.code === 405, 'phương thức khác → 405');
   console.error = realErr;
   console.log(`Tất cả ${n} kiểm thử proxy đạt`);

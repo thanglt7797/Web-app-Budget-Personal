@@ -36,7 +36,19 @@ async function handler(req, res) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   const target = normalize(process.env.GAS_URL);
 
-  if (req.method === 'GET') { send(res, { ok: true, proxy: true, configured: ALLOWED.test(target) }); return; }
+  if (req.method === 'GET') {
+    const out = { ok: true, proxy: true, configured: ALLOWED.test(target) };
+    // /api/gas?ping=1 : kiểm tra máy chủ gọi được Apps Script (không trả link)
+    if (out.configured && /[?&]ping=1/.test(req.url || '')) {
+      try {
+        const r = await fetch(target, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: '{"action":"ping"}', redirect: 'follow' });
+        const t = await r.text();
+        let j = null; try { j = JSON.parse(t); } catch (e) { /* không phải JSON */ }
+        out.gas = j ? { ok: !!j.ok, version: j.version || '', sheet: j.sheet || '', error: j.ok ? undefined : j.error } : { ok: false, error: 'Apps Script trả về không phải JSON (status ' + r.status + ')' };
+      } catch (e) { out.gas = { ok: false, error: 'Lỗi mạng: ' + (e && e.message) }; }
+    }
+    send(res, out); return;
+  }
   if (req.method !== 'POST') { res.status(405).send(JSON.stringify({ ok: false, error: 'Method not allowed' })); return; }
   if (!target) {
     console.error('[gas] Thiếu biến môi trường GAS_URL');
