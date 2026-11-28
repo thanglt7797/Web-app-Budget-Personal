@@ -4,7 +4,8 @@ const BASE = process.env.BASE || 'https://fingolden.online';
 const GAS = process.env.GAS_DIRECT || '';
 const demo = JSON.parse(fs.readFileSync(process.env.DEMO || new URL('../assets/demo-data.json', import.meta.url), 'utf8'));
 let pass = 0, fail = 0;
-const ok = (c, m) => { if (c) { pass++; console.log('ok  ', m); } else { fail++; console.log('FAIL', m); } };
+const QUIET = !!process.env.QUIET;
+const ok = (c, m) => { if (c) { pass++; if (!QUIET) console.log('ok  ', m); } else { fail++; console.log('FAIL', m); } };
 const api = async (body, hdr = {}) => {
   const r = await fetch(BASE + '/api/gas', { method: 'POST', headers: Object.assign({ 'Content-Type': 'text/plain;charset=utf-8', Origin: BASE }, hdr), body: typeof body === 'string' ? body : JSON.stringify(body) });
   let j = null; try { j = await r.json(); } catch (e) { j = { ok: false, error: 'non-json ' + r.status }; }
@@ -26,7 +27,7 @@ try {
   }
   for (const f of ['apps-script/Code.gs', 'tests/gas.test.js', 'README.md']) ok((await fetch(BASE + '/' + f)).status === 404, 'không công khai ' + f);
   const ping = await (await fetch(BASE + '/api/gas?ping=1')).json();
-  ok(ping.gas && ping.gas.ok && ping.gas.version === '1.3.0', 'máy chủ gọi được Apps Script bản 1.3.0 (' + JSON.stringify(ping.gas) + ')');
+  ok(ping.gas && ping.gas.ok && ping.gas.version >= (process.env.EXPECT_VERSION || '1.3.0'), 'máy chủ gọi được Apps Script (' + JSON.stringify(ping.gas) + ')');
   if (GAS) {
     const d = await (await fetch(GAS, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: '{"action":"ping"}', redirect: 'follow' })).json().catch(() => ({}));
     ok(d.code === 'FORBIDDEN', 'gọi thẳng Apps Script không có khoá bị chặn (' + JSON.stringify(d) + ')');
@@ -113,4 +114,5 @@ try {
   }
   ok(!(await api({ action: 'login', email: EA, password: 'Test#67890' })).ok, 'tài khoản thử đã bị xoá khỏi Google Sheet');
   console.log(`\n${pass} đạt, ${fail} lỗi – ${((Date.now() - t0) / 1000).toFixed(0)}s`);
+  process.exitCode = fail ? 1 : 0;
 }

@@ -16,7 +16,7 @@
  *  5. Copy URL dạng https://script.google.com/macros/s/.../exec → dán vào biến GAS_URL trên Vercel
  */
 
-var APP_VERSION = '1.3.0';
+var APP_VERSION = '1.3.1';
 var SESSION_DAYS = 30;
 var HASH_ROUNDS = 300;          // định dạng cũ (v1) – tự nâng cấp lên v2 khi đăng nhập
 var HASH2_ROUNDS = 1000;        // v2: HMAC-SHA256 với khoá bí mật PEPPER (Script Properties, không nằm trong Sheet)
