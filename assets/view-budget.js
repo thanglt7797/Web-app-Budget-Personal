@@ -17,7 +17,8 @@
     const hasBud = App.rows('Budget').some((b) => String(b.month).slice(0, 4) === String(y) && +b.amount);
     const btn = y > nowY ? `<button class="btn sm ${hasBud ? '' : 'pri'}" data-act="planYear">${hasBud ? 'Lập lại' : 'Lập'} ngân sách năm ${y}</button>`
       : y === nowY ? `<button class="btn sm" data-act="adjustYear">Điều chỉnh ${mShort(App.nowMonth())}–T12</button>` : '';
-    body = `<div class="plan-bar"><div class="grow">${App.fcNote(m)}</div>${btn}</div>` + body;
+    const itemBtn = y >= nowY ? `<button class="btn sm" data-act="budItems">Nhập theo hạng mục</button>` : '';
+    body = `<div class="plan-bar"><div class="grow">${App.fcNote(m)}</div><div class="row" style="gap:8px;flex-wrap:wrap">${itemBtn}${btn}</div></div>` + body;
     App.scrollRibbon();
     return App.topbar('Ngân sách & dự báo', `Năm tài chính ${App.viewYear()}: ${mLabel(m.months[0])} – ${mLabel(m.months[m.months.length - 1])}`, { unit: view !== 'month', year: true }) + `<div class="page">${seg}${body}</div>`;
   };
@@ -64,7 +65,7 @@
     const arr = mode === 'bud' ? B.bud : mode === 'le' ? B.tot : B.act;
     const ri = m.months.indexOf(m.reportMonth);
     const head = '<tr><th>Hạng mục</th>' + m.months.map((mk, i) => `<th class="${i === ri ? 'cur' : ''}">${mLabel(mk)}</th>`).join('') + '<th>Tổng kỳ</th></tr>';
-    const line = (label, vals, cls, it) => `<tr class="${cls}"><td>${esc(label)}</td>${vals.map((v, i) => `<td class="${i === ri ? 'cur ' : ''}${it && mode !== 'act' && m.months[i] >= App.nowMonth() ? 'edit' : ''}" ${it && mode !== 'act' && m.months[i] >= App.nowMonth() ? `data-act="budEdit" data-it="${esc(it)}" data-mk="${m.months[i]}"` : ''}>${unitFmt(v)}</td>`).join('')}<td>${unitFmt(vals.reduce((a, b) => a + b, 0))}</td></tr>`;
+    const line = (label, vals, cls, it) => `<tr class="${cls}"><td ${it && !B.rules[it] ? `class="edit" data-act="budYear" data-it="${esc(it)}"` : ''}>${esc(label)}</td>${vals.map((v, i) => `<td class="${i === ri ? 'cur ' : ''}${it && mode !== 'act' && m.months[i] >= App.nowMonth() ? 'edit' : ''}" ${it && mode !== 'act' && m.months[i] >= App.nowMonth() ? `data-act="budEdit" data-it="${esc(it)}" data-mk="${m.months[i]}"` : ''}>${unitFmt(v)}</td>`).join('')}<td>${unitFmt(vals.reduce((a, b) => a + b, 0))}</td></tr>`;
     const gvals = (grp) => m.months.map((_, i) => B.itemsByGroup[grp].reduce((s, it) => s + arr[it][i], 0));
     const tvals = (groups) => m.months.map((_, i) => groups.reduce((s, grp) => s + B.itemsByGroup[grp].reduce((x, it) => x + arr[it][i], 0), 0));
     let rows = '';
@@ -77,7 +78,7 @@
     rows += line('Thu – chi (dòng tiền ròng)', inc.map((v, i) => v + exp[i]), 'total');
     return `<div class="chips" style="margin-bottom:10px">${[['bud', 'A. Ngân sách'], ['le', 'B. Dự báo (thực tế + LE)'], ['act', 'Thực tế']].map(([k, l]) => `<button class="chip ${mode === k ? 'on' : ''}" data-act="budGrid" data-v="${k}">${l}</button>`).join('')}</div>
       <div class="tbl-wrap"><table class="t"><thead>${head}</thead><tbody>${rows}</tbody></table></div>
-      <div class="hint">Đơn vị: ${App.unitName()}. Chạm vào ô để sửa. Cột tô màu là tháng báo cáo.</div>`;
+      <div class="hint">Đơn vị: ${App.unitName()}. Chạm vào ô để sửa một tháng, chạm tên hạng mục để nhập cả năm. Cột tô màu là tháng báo cáo.</div>`;
   }
 
   function acctView(m) {
@@ -124,6 +125,7 @@
         <div id="manBox" class="${rule ? 'hidden' : ''}">
           <label class="field"><span>Ngân sách ${mLabel(mk)} (đồng, chi ghi số âm)</span><input class="input" name="amount" inputmode="decimal" value="${manualVal ? money(manualVal) : ''}" placeholder="Ví dụ: -200000*30"></label>
           <label class="switch"><span>Áp dụng cho các tháng sau đến hết kỳ</span><input type="checkbox" name="fwd"></label>
+          <button type="button" class="linkbtn" style="margin-top:8px" data-year-it>Nhập ngân sách cả năm cho hạng mục này</button>
         </div>
         ${rule ? `<div class="info-box">Ngân sách tháng này tính tự động: <b>${money(B.bud[it][i])}</b></div>` : ''}
         ${canLE ? `<label class="field"><span>Dự báo phần còn lại tháng này (LE, để trống = tự động)</span><input class="input" name="le" inputmode="decimal" value="${ovr === null ? '' : money(ovr)}" placeholder="Tự động: ${money(B.le[it][i])}"></label>
@@ -136,6 +138,7 @@
       sh.querySelector('[data-close]').onclick = () => App.closeSheet();
       const form = sh.querySelector('#beForm');
       form.rule.addEventListener('change', () => sh.querySelector('#manBox').classList.toggle('hidden', !!form.rule.value));
+      sh.querySelector('[data-year-it]').addEventListener('click', () => App.yearItemEditor(it));
       form.addEventListener('submit', (e) => {
         e.preventDefault();
         const ops = [];
@@ -159,6 +162,89 @@
       });
     });
   }
+
+  // ------------------------------------------------------------ nhập ngân sách cả năm cho từng hạng mục
+  const manualItems = () => App.state.model.categories.filter((c) => (c.direction === 'Cash In' || c.direction === 'Cash Out') && !c.budget_rule);
+  App.yearItemPicker = () => {
+    const m = App.state.model; const B = m.budget; const y = App.viewYear();
+    const cats = manualItems();
+    const groups = []; cats.forEach((c) => { let g = groups.find((x) => x.name === c.group && x.dir === c.direction); if (!g) groups.push(g = { name: c.group, dir: c.direction, items: [] }); g.items.push(c.item); });
+    const sum = (it) => (B.bud[it] || []).reduce((a, b) => a + b, 0);
+    const blk = (dir, label) => `<div class="section" data-sec><h2>${label}</h2>${groups.filter((g) => g.dir === dir).map((g) => `<div class="list" data-grp style="margin-top:8px"><div class="bud-item grp" style="cursor:default"><b>${esc(g.name)}</b></div>${g.items.map((it) => `<div class="li" data-pick="${esc(it)}" data-q="${esc((it + ' ' + g.name).toLowerCase())}"><div class="grow"><div class="t">${esc(it)}</div></div><div class="amt ${sgnCls(sum(it))}">${sum(it) ? money(sum(it)) : '<span class="muted">Chưa có</span>'}</div></div>`).join('')}</div>`).join('')}</div>`;
+    App.sheet(`<h3>Ngân sách năm ${y} theo hạng mục<button class="icon-btn" data-close aria-label="Đóng">${App.icon('x')}</button></h3>
+      <input class="input" type="search" placeholder="Tìm hạng mục" data-q-in autocomplete="off">
+      <div class="hint">Chọn hạng mục để nhập số 12 tháng. Số bên phải là tổng ngân sách cả năm. Các hạng mục tính tự động (lương, tiết kiệm, đầu tư theo %) không có ở đây.</div>
+      ${blk('Cash In', 'Thu')}${blk('Cash Out', 'Chi')}`, (sh) => {
+      sh.querySelector('[data-close]').onclick = () => App.closeSheet();
+      sh.querySelectorAll('[data-pick]').forEach((el) => el.addEventListener('click', () => App.yearItemEditor(el.dataset.pick)));
+      sh.querySelector('[data-q-in]').addEventListener('input', (e) => {
+        const q = e.target.value.trim().toLowerCase();
+        sh.querySelectorAll('[data-pick]').forEach((el) => { el.style.display = !q || el.dataset.q.includes(q) ? '' : 'none'; });
+        const any = (box) => Array.from(box.querySelectorAll('[data-pick]')).some((el) => el.style.display !== 'none');
+        sh.querySelectorAll('[data-grp]').forEach((g) => { g.style.display = any(g) ? '' : 'none'; });
+        sh.querySelectorAll('[data-sec]').forEach((x) => { x.style.display = any(x) ? '' : 'none'; });
+      });
+    });
+  };
+  App.yearItemEditor = (it) => {
+    const m = App.state.model; const B = m.budget; const y = App.viewYear(); const now = App.nowMonth();
+    const cat = App.rows('Categories').find((c) => c.item === it) || {};
+    const out = cat.direction === 'Cash Out';
+    const bud = {}; App.rows('Budget').forEach((b) => { if (b.item === it) bud[b.month] = +b.amount || 0; });
+    const rows = m.months.map((mk, i) => {
+      const past = mk < now;
+      const v = bud[mk] || 0;
+      return `<div class="yr-row ${past ? 'past' : ''}"><span class="mo">${mLabel(mk)}</span>
+        ${past ? `<span class="ro">${v ? money(Math.abs(v)) : '–'}<small>Thực tế ${money(Math.abs(B.act[it] ? B.act[it][i] : 0))}</small></span><span></span>`
+        : `<input class="input" name="m_${mk}" data-mk="${mk}" inputmode="decimal" autocomplete="off" value="${v ? money(Math.abs(v)) : ''}" placeholder="0">
+           <button type="button" class="btn sm" data-copy="${mk}" title="Chép số tháng này cho các tháng sau">Sao chép ↓</button>`}</div>`;
+    }).join('');
+    const editable = m.months.filter((mk) => mk >= now);
+    App.sheet(`<h3>${esc(it)}<button class="icon-btn" data-close aria-label="Đóng">${App.icon('x')}</button></h3>
+      <div class="hint" style="margin-top:0">${esc(cat.group || '')}, ngân sách năm ${y}. Nhập số dương, app tự ghi ${out ? 'là khoản chi' : 'là khoản thu'}. Bấm <b>Sao chép ↓</b> để chép số của tháng đó cho các tháng sau, hoặc nhập tay từng tháng.</div>
+      <form class="yr-form">${rows}
+        <div class="yr-total"><span>Cả năm</span><b data-total></b></div>
+        ${editable.length < 12 && editable.length ? `<div class="hint">Tháng đã qua giữ nguyên ngân sách, báo cáo dùng số thực tế.</div>` : ''}
+        <div class="err-box hidden"></div>
+        <div class="btns">${editable.length ? '<button type="button" class="btn" data-clear>Xóa các tháng</button><button type="submit" class="btn pri">Lưu ngân sách</button>' : ''}</div>
+      </form>`, (sh) => {
+      sh.querySelector('[data-close]').onclick = () => App.closeSheet();
+      const form = sh.querySelector('form'); const ins = Array.from(form.querySelectorAll('input[data-mk]'));
+      const val = (el) => { const s = el.value.trim(); if (!s) return 0; const n = App.parseMoney(s); return isNaN(n) ? NaN : Math.abs(n); };
+      const total = () => {
+        let t = 0; m.months.forEach((mk) => { if (mk < now) t += Math.abs(bud[mk] || 0); });
+        ins.forEach((el) => { const n = val(el); if (!isNaN(n)) t += n; });
+        sh.querySelector('[data-total]').textContent = money(out ? -t : t);
+      };
+      ins.forEach((el) => { el.addEventListener('input', total); el.addEventListener('blur', () => { const n = val(el); if (!isNaN(n) && el.value.trim()) el.value = money(n); total(); }); });
+      sh.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', () => {
+        const src = ins.find((el) => el.dataset.mk === b.dataset.copy); const n = val(src);
+        if (isNaN(n)) { src.focus(); return; }
+        ins.forEach((el) => { if (el.dataset.mk > b.dataset.copy) el.value = n ? money(n) : ''; });
+        if (src.value.trim()) src.value = money(n);
+        total(); App.toast(`Đã chép ${money(n)} cho các tháng sau ${mLabel(b.dataset.copy)}`);
+      }));
+      const clr = sh.querySelector('[data-clear]'); if (clr) clr.addEventListener('click', () => { ins.forEach((el) => { el.value = ''; }); total(); });
+      total();
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const eb = form.querySelector('.err-box');
+        const bad = ins.find((el) => isNaN(val(el)));
+        if (bad) { eb.textContent = `Số của ${mLabel(bad.dataset.mk)} không hợp lệ`; eb.classList.remove('hidden'); bad.focus(); return; }
+        const saves = [], dels = [];
+        ins.forEach((el) => {
+          const mk = el.dataset.mk; const n = val(el); const id = it + '|' + mk; const amt = out ? -n : n;
+          if (n) { if (amt !== (bud[mk] || 0)) saves.push({ id, item: it, month: mk, amount: amt }); }
+          else if (App.rows('Budget').some((r) => r.id === id)) dels.push(id);
+        });
+        const ops = [];
+        if (saves.length) ops.push({ op: 'save', table: 'Budget', rows: saves });
+        if (dels.length) ops.push({ op: 'remove', table: 'Budget', ids: dels });
+        if (ops.length) App.commit(ops);
+        App.closeSheet(); App.toast(ops.length ? `Đã lưu ngân sách ${it} năm ${y}` : 'Không có thay đổi');
+      });
+    });
+  };
 
   // ------------------------------------------------------------ lập ngân sách cho cả năm tài chính
   // Nguồn số: prevLE = ước thực hiện năm trước (thực tế + dự báo), prevBudget, prevActual, curBudget, avg3
@@ -243,6 +329,8 @@
   };
 
   Object.assign(App.actions, {
+    budItems: () => App.yearItemPicker(),
+    budYear: (el) => App.yearItemEditor(el.dataset.it),
     budView: (el) => { App.ui.budgetView = el.dataset.v; App.saveUI(); App.render(); },
     budMonth: (el) => { App.ui.budgetMonth = el.dataset.mk; App.saveUI(); App.render(); },
     budGrid: (el) => { App.ui.budGridMode = el.dataset.v; App.saveUI(); App.render(); },
