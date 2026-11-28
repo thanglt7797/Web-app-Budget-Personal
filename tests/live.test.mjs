@@ -31,8 +31,8 @@ try {
   if (GAS) {
     const d = await (await fetch(GAS, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: '{"action":"ping"}', redirect: 'follow' })).json().catch(() => ({}));
     ok(d.code === 'FORBIDDEN', 'gọi thẳng Apps Script không có khoá bị chặn (' + JSON.stringify(d) + ')');
-    const d2 = await (await fetch(GAS, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: '{"action":"register","email":"x@y.zz","password":"123456"}', redirect: 'follow' })).json().catch(() => ({}));
-    ok(d2.code === 'FORBIDDEN', 'gọi thẳng Apps Script để đăng ký bị chặn');
+    const d2 = await (await fetch(GAS, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: '{"action":"login","email":"nobody@test.fingolden.online","password":"123456"}', redirect: 'follow' })).json().catch(() => ({}));
+    ok(d2.code === 'FORBIDDEN', 'gọi thẳng Apps Script để đăng nhập bị chặn');
   }
   // ---- chặn ở proxy
   ok((await api({ action: 'ping' }, { Origin: 'https://evil.example' }))._status === 403, 'trang web lạ gọi API bị chặn (403)');
