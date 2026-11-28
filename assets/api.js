@@ -106,6 +106,10 @@
           if (String(p.newPassword || '').length < 6) throw new ApiError('Mật khẩu mới tối thiểu 6 ký tự');
           me.salt = rid(); me.pass_hash = await sha(me.salt + p.newPassword); out = { ok: true }; break;
         case 'deleteAllData': d.data[uid] = {}; out = { ok: true }; break;
+        case 'deleteAccount':
+          if ((await sha(me.salt + p.password)) !== me.pass_hash) throw new ApiError('Mật khẩu không đúng');
+          d.users = d.users.filter((u) => u.user_id !== uid); delete d.data[uid];
+          Object.keys(d.sessions).forEach((k) => { if (d.sessions[k] === uid) delete d.sessions[k]; }); out = { ok: true }; break;
         default: throw new ApiError('Hành động không hỗ trợ: ' + p.action);
       }
       lsave(d);

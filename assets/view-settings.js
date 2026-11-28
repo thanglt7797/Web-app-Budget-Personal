@@ -14,6 +14,7 @@
         <div class="li" data-act="changePw"><div class="grow t">Đổi mật khẩu</div></div>
         <div class="li" data-act="theme"><div class="grow"><div class="t">Giao diện</div><div class="d">${{ auto: 'Theo máy', light: 'Sáng', dark: 'Tối' }[App.ui.theme || 'auto']}</div></div></div>
         <div class="li" data-act="logout"><div class="grow t neg">Đăng xuất</div></div>
+        <div class="li" data-act="deleteAccount"><div class="grow"><div class="t neg">Xóa tài khoản</div><div class="d">Xóa vĩnh viễn tài khoản và toàn bộ dữ liệu</div></div></div>
       </div></div>
       <div class="hint">Tính toán ${m.transactions.length} giao dịch trong ${App.state.computeMs || 0} ms.</div>
     </div>`;
@@ -229,6 +230,13 @@
       onSave: async (d, form) => {
         try { await API.call('changePassword', { oldPassword: d.old, newPassword: d.nw }); App.toast('Đã đổi mật khẩu'); }
         catch (e) { const eb = form.querySelector('.err-box'); eb.textContent = e.message; eb.classList.remove('hidden'); return false; }
+      } }),
+    deleteAccount: () => App.formSheet({ title: 'Xóa tài khoản', saveLabel: 'Xóa vĩnh viễn',
+      fields: [{ k: 'pw', label: 'Nhập mật khẩu để xác nhận', type: 'password' }],
+      extra: '<div class="err-box" style="margin-top:8px">Tài khoản và toàn bộ dữ liệu sẽ bị xóa khỏi Google Sheet, không thể khôi phục. Nên xuất bản sao lưu trước.</div>',
+      onSave: async (d, form) => {
+        try { await API.call('deleteAccount', { password: d.pw }); const uidk = 'mbp_cache_' + App.state.session.user.user_id; try { localStorage.removeItem(uidk); localStorage.removeItem(uidk + '_q'); } catch (x) { /* bỏ qua */ } App.state.queue = []; API.setSession(null); App.toast('Đã xóa tài khoản'); App.logout(true); }
+        catch (e) { const eb = form.querySelector('.err-box.hidden') || form.querySelector('.err-box'); eb.textContent = e.message; eb.classList.remove('hidden'); return false; }
       } }),
     theme: () => { const order = ['auto', 'light', 'dark']; App.ui.theme = order[(order.indexOf(App.ui.theme || 'auto') + 1) % 3]; App.saveUI(); App.applyTheme(); App.render(); },
   });

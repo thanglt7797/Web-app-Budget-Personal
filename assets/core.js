@@ -165,6 +165,7 @@
         const r = await onSave(data, form);
         if (r !== false) App.closeSheet();
       });
+      sh.querySelectorAll('[data-fill-field]').forEach((b) => b.addEventListener('click', () => { const f = form.elements[b.dataset.fillField]; if (f) f.value = App.money(+b.dataset.fill); }));
       if (onDelete) sh.querySelector('[data-del]').addEventListener('click', async () => { if (await App.confirm('Xóa mục này?')) { onDelete(); } });
     });
   };

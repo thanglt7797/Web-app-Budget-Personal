@@ -3,7 +3,7 @@ const assert = require('assert');
 const handler = require('../api/gas.js');
 let n = 0; const ok = (c, m) => { assert(c, m); n++; console.log('ok  ', m); };
 function mockRes() { const r = { headers: {}, code: 0, body: '' }; r.setHeader = (k, v) => { r.headers[k] = v; }; r.status = (c) => { r.code = c; return r; }; r.send = (b) => { r.body = b; return r; }; return r; }
-const call = async (method, body, url) => { const res = mockRes(); await handler({ method, body, url: url || '/api/gas', headers: { 'x-gas-url': 'https://script.google.com/macros/s/EVIL/exec' } }, res); return { res, j: JSON.parse(res.body) }; };
+const call = async (method, body, url, hdr) => { const res = mockRes(); await handler({ method, body, url: url || '/api/gas', headers: Object.assign({ 'x-gas-url': 'https://script.google.com/macros/s/EVIL/exec', host: 'fingolden.online' }, hdr || {}) }, res); return { res, j: JSON.parse(res.body) }; };
 (async () => {
   const realErr = console.error; console.error = () => {};
   const N = handler.normalize; const A = handler.ALLOWED;
@@ -37,6 +37,24 @@ const call = async (method, body, url) => { const res = mockRes(); await handler
   global.fetch = async (url) => ({ status: 200, url, text: async () => '{"ok":true,"version":"1.1.0","sheet":"DB"}' });
   r = await call('GET', undefined, '/api/gas?ping=1'); ok(r.j.gas.ok && r.j.gas.sheet === 'DB' && !r.res.body.includes('REAL123'), 'GET ?ping=1 gọi thử Apps Script, không lộ link');
   r = await call('PUT', ''); ok(r.res.code === 405, 'phương thức khác → 405');
+  // ---- bảo mật proxy
+  process.env.GAS_KEY = 'secret-key';
+  global.fetch = async (url, opt) => { seen = { url, opt }; return { status: 200, url, text: async () => '{"ok":true}' }; };
+  r = await call('POST', '{"action":"load","token":"t","_key":"client-fake"}');
+  ok(JSON.parse(seen.opt.body)._key === 'secret-key', 'proxy tự gắn GAS_KEY, bỏ _key do trình duyệt gửi');
+  seen = null; r = await call('POST', '{"action":"load"}', null, { origin: 'https://evil.example' });
+  ok(r.res.code === 403 && !seen, 'Origin lạ bị chặn (403), không gọi Apps Script');
+  r = await call('POST', '{"action":"load"}', null, { origin: 'https://fingolden.online' }); ok(r.j.ok, 'Origin fingolden.online được phép');
+  r = await call('POST', '{"action":"load"}', null, { origin: 'https://my-budget-planning.vercel.app', host: 'my-budget-planning.vercel.app' }); ok(r.j.ok, 'Origin trùng host (vercel.app) được phép');
+  seen = null; r = await call('POST', '{"action":"eval"}'); ok(r.res.code === 400 && !seen, 'hành động lạ bị chặn tại proxy');
+  r = await call('POST', 'not json'); ok(r.res.code === 400, 'body không phải JSON → 400');
+  r = await call('POST', '[1,2]'); ok(r.res.code === 400, 'body là mảng → 400');
+  r = await call('POST', JSON.stringify({ action: 'save', pad: 'x'.repeat(3 * 1024 * 1024 + 10) })); ok(r.res.code === 413, 'body > 3MB → 413');
+  handler._reset(); let blocked = 0;
+  for (let i = 0; i < 25; i++) { r = await call('POST', '{"action":"login","email":"a@b.c","password":"x"}', null, { 'x-forwarded-for': '1.2.3.4' }); if (r.res.code === 429) blocked++; }
+  ok(blocked === 5, 'đăng nhập: tối đa 20 lần / 10 phút / IP (' + blocked + ' bị chặn)');
+  r = await call('POST', '{"action":"login"}', null, { 'x-forwarded-for': '5.6.7.8' }); ok(r.res.code !== 429, 'IP khác không bị ảnh hưởng');
+  delete process.env.GAS_KEY;
   console.error = realErr;
   console.log(`Tất cả ${n} kiểm thử proxy đạt`);
 })().catch((e) => { console.error(e); process.exit(1); });

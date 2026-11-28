@@ -132,10 +132,34 @@ Ghi dữ liệu: app cập nhật ngay trên máy rồi đồng bộ lên Google
 
 ---
 
-## 5. Kiểm thử
+## 5. Bảo mật
+
+**Các lớp bảo vệ có sẵn**
+
+| Mối đe dọa | Cách chặn |
+|---|---|
+| Biết link Apps Script rồi gọi thẳng | Link chỉ nằm trong biến `GAS_URL` trên Vercel; thêm khoá `GAS_KEY` (Vercel) = `API_KEY` (Script Properties) – thiếu khoá Apps Script trả `FORBIDDEN` |
+| Chèn công thức vào Google Sheet (`=IMPORTXML(...)`, `=Users!D2`…) để lấy trộm dữ liệu | Mọi chữ người dùng nhập được lưu dạng văn bản thuần (thêm dấu `'`), kể cả khi Sheet ghi lại dòng của người khác |
+| Đọc/sửa dữ liệu của tài khoản khác | Mỗi dòng gắn `user_id` lấy từ phiên đăng nhập phía máy chủ, không tin dữ liệu trình duyệt gửi; không ghi được bảng Users/Sessions/MarketPrices |
+| Lộ file Sheet | Phiên đăng nhập chỉ lưu mã băm SHA-256; mật khẩu băm HMAC-SHA256 1.000 vòng với khoá `PEPPER` chỉ nằm trong Script Properties |
+| Dò mật khẩu | Khoá 15 phút sau 10 lần sai / email; tối đa 20 lần đăng nhập-đăng ký / 10 phút / IP; tối đa 10 tài khoản mới / giờ |
+| Làm đầy Sheet / quá tải | Yêu cầu ≤ 3 MB, ≤ 40 thao tác, ≤ 5.000 dòng / lần, ≤ 30.000 dòng / bảng / người, ô chữ ≤ 2.000 ký tự |
+| Mã độc chèn vào trang (XSS), nhúng trang vào web khác | Mọi dữ liệu hiển thị đều được escape; Content-Security-Policy chỉ cho chạy script của chính trang; chặn iframe; proxy chỉ nhận Origin của trang |
+| Đổi mật khẩu khi nghi lộ | Đổi mật khẩu sẽ đăng xuất mọi thiết bị khác |
+
+**Việc chủ ứng dụng cần làm**
+1. Google Sheet: **Chia sẻ → Quyền truy cập chung → Bị hạn chế**. Không chia sẻ link Sheet/Apps Script cho ai.
+2. Apps Script → ⚙️ Cài đặt dự án → **Thuộc tính tập lệnh**: thêm `API_KEY` = giá trị `GAS_KEY` trên Vercel. Sau khi tạo xong tài khoản cho người dùng, thêm `ALLOW_REGISTER` = `false` để đóng đăng ký.
+3. Bật xác minh 2 bước cho Google, GitHub, Vercel, Cloudflare, Hostinger.
+4. Định kỳ **Thêm → Thiết lập → Xuất sao lưu**; Google Sheet còn có *Lịch sử phiên bản* để khôi phục.
+5. Xoá các bản triển khai Apps Script cũ không dùng (Triển khai → Quản lý các bản triển khai → Lưu trữ).
+
+## 6. Kiểm thử
 ```bash
 node tests/engine.test.js   # đối chiếu số liệu với Excel
 node tests/gas.test.js      # backend Code.gs trên Google Sheet giả lập: đăng ký, đăng nhập, phân quyền theo user, lưu/xóa,
-                            # lấy giá USD/vàng/cổ phiếu (dữ liệu mẫu), nguồn dự phòng, chống ghi trùng, giới hạn tần suất
+                            # lấy giá USD/vàng/cổ phiếu (dữ liệu mẫu), nguồn dự phòng, chống ghi trùng, giới hạn tần suất,
+                            # bảo mật: chèn công thức, khoá API, băm phiên/mật khẩu, giới hạn, xoá tài khoản
+node tests/proxy.test.js    # proxy Vercel: ẩn link, Origin, hành động hợp lệ, kích thước, giới hạn tần suất
 ```
 Yêu cầu Node 18 trở lên. Không có thư viện phụ thuộc.

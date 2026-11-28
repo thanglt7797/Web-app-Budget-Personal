@@ -150,7 +150,7 @@
         fields: [{ k: 'bank_balance', label: 'Số dư theo app ngân hàng', type: 'money', hint: 'Để trống nếu chưa đối chiếu' }],
         values: { bank_balance: acc.bank_balance },
         extra: `<div class="card" style="margin-top:12px"><div class="kv"><div class="k">Đầu kỳ</div><div class="v">${money(r.opening)}</div><div class="k">Phát sinh</div><div class="v">${money(r.movement)}</div><div class="k">Hiện tại theo sổ</div><div class="v">${money(r.current)}</div>${r.bank !== '' ? `<div class="k">Chênh lệch</div><div class="v ${sgnCls(r.diff)}">${money(r.diff)}</div>` : ''}</div></div>
-          <button type="button" class="btn sm" style="margin-top:10px" data-fill="${Math.round(r.current)}" onclick="this.form.bank_balance.value=App.money(+this.dataset.fill)">Dùng số theo sổ</button>`,
+          <button type="button" class="btn sm" style="margin-top:10px" data-fill="${Math.round(r.current)}" data-fill-field="bank_balance">Dùng số theo sổ</button>`,
         saveLabel: 'Lưu đối chiếu',
         onSave: (d) => { App.save('Accounts', Object.assign({}, acc, { bank_balance: d.bank_balance })); },
       });

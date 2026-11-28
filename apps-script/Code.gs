@@ -2,7 +2,8 @@
  * My Budget Planning – Backend Google Apps Script
  * ------------------------------------------------------------------
  * Lưu dữ liệu của từng tài khoản (account) người dùng vào Google Sheet.
- *  - Đăng ký / đăng nhập (mật khẩu băm SHA-256 + salt, phiên đăng nhập 30 ngày)
+ *  - Đăng ký / đăng nhập (mật khẩu băm HMAC-SHA256 + salt + khoá bí mật PEPPER, phiên 30 ngày lưu dạng băm)
+ *  - Chống chèn công thức (formula injection), giới hạn kích thước, khoá API_KEY giữa Vercel và Apps Script
  *  - Mỗi dòng dữ liệu có cột user_id → mỗi người chỉ đọc/ghi được dữ liệu của mình
  *  - API JSON qua doPost (Content-Type text/plain để tránh CORS preflight)
  *
@@ -15,9 +16,12 @@
  *  5. Copy URL dạng https://script.google.com/macros/s/.../exec → dán vào biến GAS_URL trên Vercel
  */
 
-var APP_VERSION = '1.1.0';
+var APP_VERSION = '1.2.0';
 var SESSION_DAYS = 30;
-var HASH_ROUNDS = 300;
+var HASH_ROUNDS = 300;          // định dạng cũ (v1) – tự nâng cấp lên v2 khi đăng nhập
+var HASH2_ROUNDS = 1000;        // v2: HMAC-SHA256 với khoá bí mật PEPPER (Script Properties, không nằm trong Sheet)
+// Giới hạn chống phá hoại / làm đầy Sheet
+var LIMITS = { body: 3000000, ops: 40, rows: 5000, ids: 5000, cell: 2000, idLen: 80, rowsPerTable: 30000, regPerHour: 10 };
 
 var TABLES = {
   Accounts: ['id', 'name', 'asset_class', 'valuation', 'opening_balance', 'note', 'credit_limit', 'interest_rate', 'sort', 'role', 'bank_balance'],
@@ -49,16 +53,63 @@ var TZ = 'Asia/Ho_Chi_Minh';
 
 // ================================================================ ENTRY POINTS
 function doGet(e) {
-  return json_({ ok: true, app: 'My Budget Planning API', version: APP_VERSION, time: new Date().toISOString() });
+  return json_({ ok: true, app: 'My Budget Planning API', version: APP_VERSION });
+}
+
+// ================================================================ BẢO MẬT
+function prop_(k) { try { return PropertiesService.getScriptProperties().getProperty(k) || ''; } catch (e) { return ''; } }
+function safeEq_(a, b) {
+  a = String(a); b = String(b);
+  var diff = a.length ^ b.length;
+  for (var i = 0; i < Math.max(a.length, b.length); i++) diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+  return diff === 0;
+}
+function hasTable_(t) { return typeof t === 'string' && Object.prototype.hasOwnProperty.call(TABLES, t); }
+/** Chữ người dùng nhập → luôn là văn bản thuần trong Sheet.
+ *  Chặn "formula injection": chuỗi bắt đầu bằng = + - @ sẽ bị Google Sheet hiểu là công thức
+ *  (vd =IMPORTXML(...) để lấy trộm dữ liệu). Thêm dấu ' phía trước để Sheet lưu nguyên văn. */
+function safeText_(v, max) {
+  var s = String(v === null || v === undefined ? '' : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
+  if (s.length > (max || LIMITS.cell)) s = s.slice(0, max || LIMITS.cell);
+  if (/^[=+\-@\t\r\n]/.test(s)) s = "'" + s;
+  return s;
+}
+function sha256_(s) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(s), Utilities.Charset.UTF_8)
+    .map(function (b) { return ('0' + ((b + 256) % 256).toString(16)).slice(-2); }).join('');
+}
+/** Khoá bí mật dùng để băm mật khẩu – tự tạo lần đầu, chỉ nằm trong Script Properties */
+function pepper_() {
+  var p = prop_('PEPPER');
+  if (!p) {
+    p = Utilities.getUuid() + Utilities.getUuid();
+    PropertiesService.getScriptProperties().setProperty('PEPPER', p);
+  }
+  return p;
+}
+function checkLimits_(table, rows) {
+  if (!hasTable_(table)) throw new Error('Bảng không tồn tại');
+  if (!Array.isArray(rows)) throw new Error('Dữ liệu không hợp lệ');
+  if (rows.length > LIMITS.rows) throw new Error('Quá nhiều dòng trong một lần lưu (tối đa ' + LIMITS.rows + ')');
+}
+function checkId_(id, table) {
+  if (id === undefined || id === null || id === '') throw new Error('Thiếu id khi lưu bảng ' + table);
+  if (String(id).length > LIMITS.idLen) throw new Error('id quá dài');
 }
 
 function doPost(e) {
   var req;
+  var body = (e && e.postData && e.postData.contents) || '{}';
+  if (body.length > LIMITS.body) return json_({ ok: false, error: 'Dữ liệu gửi lên quá lớn' });
   try {
-    req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    req = JSON.parse(body);
   } catch (err) {
     return json_({ ok: false, error: 'Dữ liệu gửi lên không hợp lệ' });
   }
+  if (!req || typeof req !== 'object' || Array.isArray(req)) return json_({ ok: false, error: 'Dữ liệu gửi lên không hợp lệ' });
+  // Khoá API: nếu đã đặt Script Property API_KEY thì chỉ máy chủ Vercel (biết khoá) mới gọi được
+  var key = prop_('API_KEY');
+  if (key && !safeEq_(String(req._key || ''), key)) return json_({ ok: false, code: 'FORBIDDEN', error: 'Không có quyền truy cập' });
   try {
     return json_(handle_(req));
   } catch (err) {
@@ -85,9 +136,10 @@ function handle_(req) {
     case 'replace': return withLock_(function () { return { ok: true, saved: replace_(uid, req.table, req.rows || []) }; });
     case 'batch': return withLock_(function () { return { ok: true, results: batch_(uid, req.ops || []) }; });
     case 'changePassword': return changePassword_(uid, req);
+    case 'deleteAccount': return deleteAccount_(uid, req);
     case 'deleteAllData': return withLock_(function () { Object.keys(TABLES).forEach(function (t) { replace_(uid, t, []); }); return { ok: true }; });
   }
-  throw new Error('Hành động không hỗ trợ: ' + a);
+  throw new Error('Hành động không hỗ trợ');
 }
 
 // ================================================================ SETUP
@@ -158,7 +210,7 @@ function withLock_(fn) {
 
 // ================================================================ ĐỌC / GHI BẢNG
 function tableSheet_(table) {
-  if (!TABLES[table]) throw new Error('Bảng không tồn tại: ' + table);
+  if (!hasTable_(table)) throw new Error('Bảng không tồn tại');
   return sheet_(table, ['user_id'].concat(TABLES[table]).concat(['updated_at']));
 }
 
@@ -181,8 +233,8 @@ function cellIn_(h, v) {
     var n = Number(v);
     return isFinite(n) ? n : '';
   }
-  if (typeof v === 'object') return JSON.stringify(v);
-  return String(v);
+  if (typeof v === 'object') return safeText_(JSON.stringify(v), 20000);
+  return safeText_(v, h === 'value' ? 20000 : LIMITS.cell);
 }
 
 function loadAll_(uid) {
@@ -215,6 +267,7 @@ function ensureCapacity_(sh, lastRow, n) {
 }
 
 function upsert_(uid, table, rows) {
+  checkLimits_(table, rows);
   if (!rows.length) return 0;
   var sh = tableSheet_(table);
   var d = readSheet_(sh);
@@ -223,18 +276,23 @@ function upsert_(uid, table, rows) {
   d.rows.forEach(function (r, k) { if (String(r[ui]) === uid) pos[String(r[ii])] = k; });
   var now = new Date().toISOString();
   var updates = [], appends = [];
+  var mine = Object.keys(pos).length;
   rows.forEach(function (o) {
-    if (!o || o.id === undefined || o.id === null || o.id === '') throw new Error('Thiếu id khi lưu bảng ' + table);
+    if (!o || typeof o !== 'object') throw new Error('Dữ liệu không hợp lệ');
+    checkId_(o.id, table);
     var row = toRow_(d.headers, uid, o, now);
     var key = String(o.id);
     var k = pos[key];
-    if (k === undefined) { pos[key] = 'a' + appends.length; appends.push(row); }
+    if (k === undefined) {
+      if (++mine > LIMITS.rowsPerTable) throw new Error('Bảng ' + table + ' đã đạt giới hạn ' + LIMITS.rowsPerTable + ' dòng');
+      pos[key] = 'a' + appends.length; appends.push(row);
+    }
     else if (typeof k === 'string') { appends[Number(k.slice(1))] = row; }
     else { d.rows[k] = row; if (updates.indexOf(k) < 0) updates.push(k); }
   });
   if (updates.length) {
     if (updates.length > 30) {
-      sh.getRange(2, 1, d.rows.length, d.headers.length).setValues(d.rows);
+      sh.getRange(2, 1, d.rows.length, d.headers.length).setValues(resafe_(d.rows));
     } else {
       updates.forEach(function (k) { sh.getRange(k + 2, 1, 1, d.headers.length).setValues([d.rows[k]]); });
     }
@@ -247,7 +305,15 @@ function upsert_(uid, table, rows) {
   return rows.length;
 }
 
+/** Khi ghi lại các dòng đã đọc từ Sheet: giữ chúng ở dạng văn bản thuần (getValues trả chuỗi không còn dấu ') */
+function resafe_(rows) {
+  return rows.map(function (r) {
+    return r.map(function (v) { return typeof v === 'string' && /^[=+\-@\t\r\n]/.test(v) ? "'" + v : v; });
+  });
+}
+
 function rewrite_(sh, headers, keep) {
+  keep = resafe_(keep);
   var lr = sh.getLastRow();
   if (lr > 1) sh.getRange(2, 1, lr - 1, headers.length).clearContent();
   if (keep.length) {
@@ -257,6 +323,8 @@ function rewrite_(sh, headers, keep) {
 }
 
 function remove_(uid, table, ids) {
+  if (!hasTable_(table)) throw new Error('Bảng không tồn tại');
+  if (!Array.isArray(ids) || ids.length > LIMITS.ids) throw new Error('Danh sách xoá không hợp lệ');
   if (!ids.length) return 0;
   var sh = tableSheet_(table);
   var d = readSheet_(sh);
@@ -269,6 +337,7 @@ function remove_(uid, table, ids) {
 }
 
 function replace_(uid, table, rows) {
+  checkLimits_(table, rows);
   var sh = tableSheet_(table);
   var d = readSheet_(sh);
   var ui = d.headers.indexOf('user_id');
@@ -276,7 +345,8 @@ function replace_(uid, table, rows) {
   var keep = d.rows.filter(function (r) { return String(r[ui]) !== uid; });
   var seen = {};
   rows.forEach(function (o) {
-    if (!o || o.id === undefined || o.id === '') throw new Error('Thiếu id khi lưu bảng ' + table);
+    if (!o || typeof o !== 'object') throw new Error('Dữ liệu không hợp lệ');
+    checkId_(o.id, table);
     if (seen[o.id]) return; seen[o.id] = 1;
     keep.push(toRow_(d.headers, uid, o, now));
   });
@@ -285,11 +355,13 @@ function replace_(uid, table, rows) {
 }
 
 function batch_(uid, ops) {
+  if (!Array.isArray(ops) || ops.length > LIMITS.ops) throw new Error('Quá nhiều thao tác trong một lần (tối đa ' + LIMITS.ops + ')');
   return ops.map(function (op) {
+    if (!op || typeof op !== 'object') throw new Error('Thao tác không hợp lệ');
     if (op.op === 'save') return upsert_(uid, op.table, op.rows || []);
     if (op.op === 'remove') return remove_(uid, op.table, op.ids || []);
     if (op.op === 'replace') return replace_(uid, op.table, op.rows || []);
-    throw new Error('Thao tác không hỗ trợ: ' + op.op);
+    throw new Error('Thao tác không hỗ trợ');
   });
 }
 
@@ -300,6 +372,21 @@ function hash_(password, salt) {
     h = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, h + salt, Utilities.Charset.UTF_8));
   }
   return h;
+}
+/** v2: HMAC-SHA256 lặp với khoá PEPPER bí mật → lộ Sheet cũng không dò được mật khẩu */
+function hash2_(password, salt) {
+  var key = pepper_();
+  var h = salt + '|' + password;
+  for (var i = 0; i < HASH2_ROUNDS; i++) {
+    h = Utilities.base64Encode(Utilities.computeHmacSha256Signature(h + salt, key, Utilities.Charset.UTF_8));
+  }
+  return 'v2$' + h;
+}
+function makeHash_(password, salt) { return hash2_(password, salt); }
+function verifyHash_(password, salt, stored) {
+  stored = String(stored || '');
+  if (stored.indexOf('v2$') === 0) return safeEq_(hash2_(password, salt), stored);
+  return safeEq_(hash_(password, salt), stored);
 }
 
 function findUser_(field, value) {
@@ -321,11 +408,17 @@ function publicUser_(u) { return u ? { user_id: u.user_id, email: u.email, name:
 function validEmail_(e) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e); }
 
 function register_(req) {
+  if (prop_('ALLOW_REGISTER') === 'false') throw new Error('Ứng dụng đang tạm đóng đăng ký tài khoản mới');
   var email = String(req.email || '').trim().toLowerCase();
   var pw = String(req.password || '');
-  var name = String(req.name || '').trim() || email.split('@')[0];
-  if (!validEmail_(email)) throw new Error('Email không hợp lệ');
+  var name = String(req.name || '').trim().slice(0, 80) || email.split('@')[0];
+  if (email.length > 120 || !validEmail_(email) || /^[=+\-@]/.test(email)) throw new Error('Email không hợp lệ');
   if (pw.length < 6) throw new Error('Mật khẩu tối thiểu 6 ký tự');
+  if (pw.length > 200) throw new Error('Mật khẩu quá dài');
+  var cache = CacheService.getScriptCache();
+  var regs = Number(cache.get('reg_count') || 0);
+  if (regs >= LIMITS.regPerHour) throw new Error('Có quá nhiều đăng ký mới, vui lòng thử lại sau');
+  cache.put('reg_count', String(regs + 1), 3600);
   return withLock_(function () {
     if (findUser_('email', email)) throw new Error('Email này đã được đăng ký');
     var uid = 'u_' + Utilities.getUuid().replace(/-/g, '').slice(0, 16);
@@ -333,9 +426,9 @@ function register_(req) {
     var now = new Date().toISOString();
     var sh = sheet_('Users', SYS.Users);
     ensureCapacity_(sh, Math.max(1, sh.getLastRow()), 1);
-    sh.getRange(Math.max(1, sh.getLastRow()) + 1, 1, 1, SYS.Users.length).setValues([[uid, email, name, hash_(pw, salt), salt, now, now]]);
+    sh.getRange(Math.max(1, sh.getLastRow()) + 1, 1, 1, SYS.Users.length).setValues([[uid, safeText_(email), safeText_(name), makeHash_(pw, salt), salt, now, now]]);
     var token = newSession_(uid);
-    return { ok: true, token: token, user: { user_id: uid, email: email, name: name, created_at: now }, isNew: true };
+    return { ok: true, token: token, user: { user_id: uid, email: email, name: safeText_(name).replace(/^'/, ''), created_at: now }, isNew: true };
   });
 }
 
@@ -346,25 +439,61 @@ function login_(req) {
   var failKey = 'fail_' + email;
   var fails = Number(cache.get(failKey) || 0);
   if (fails >= 10) throw new Error('Đăng nhập sai quá nhiều lần, thử lại sau 15 phút');
-  var u = findUser_('email', email);
-  if (!u || hash_(pw, u.salt) !== u.pass_hash) {
+  var u = pw.length <= 200 ? findUser_('email', email) : null;
+  if (!u || !verifyHash_(pw, u.salt, u.pass_hash)) {
     cache.put(failKey, String(fails + 1), 900);
     throw new Error('Email hoặc mật khẩu không đúng');
   }
   cache.remove(failKey);
   var sh = sheet_('Users', SYS.Users);
   sh.getRange(u._row, SYS.Users.indexOf('last_login') + 1).setValue(new Date().toISOString());
+  if (String(u.pass_hash).indexOf('v2$') !== 0) { // nâng cấp mật khẩu cũ lên v2
+    var ns = Utilities.getUuid();
+    sh.getRange(u._row, SYS.Users.indexOf('pass_hash') + 1, 1, 2).setValues([[makeHash_(pw, ns), ns]]);
+  }
   return withLock_(function () { return { ok: true, token: newSession_(u.user_id), user: publicUser_(u) }; });
 }
 
 function changePassword_(uid, req) {
   var u = findUser_('user_id', uid);
-  if (!u || hash_(String(req.oldPassword || ''), u.salt) !== u.pass_hash) throw new Error('Mật khẩu hiện tại không đúng');
+  if (!u || !verifyHash_(String(req.oldPassword || ''), u.salt, u.pass_hash)) throw new Error('Mật khẩu hiện tại không đúng');
   var pw = String(req.newPassword || '');
   if (pw.length < 6) throw new Error('Mật khẩu mới tối thiểu 6 ký tự');
+  if (pw.length > 200) throw new Error('Mật khẩu quá dài');
   var salt = Utilities.getUuid();
   var sh = sheet_('Users', SYS.Users);
-  sh.getRange(u._row, SYS.Users.indexOf('pass_hash') + 1, 1, 2).setValues([[hash_(pw, salt), salt]]);
+  sh.getRange(u._row, SYS.Users.indexOf('pass_hash') + 1, 1, 2).setValues([[makeHash_(pw, salt), salt]]);
+  revokeSessions_(uid, req.token); // đăng xuất mọi thiết bị khác
+  return { ok: true };
+}
+
+/** Xoá phiên của một người dùng (trừ phiên keepToken nếu có) */
+function revokeSessions_(uid, keepToken) {
+  var keepHash = keepToken ? sha256_(keepToken) : '';
+  withLock_(function () {
+    var sh = sheet_('Sessions', SYS.Sessions);
+    var d = readSheet_(sh);
+    var cache = CacheService.getScriptCache();
+    var keep = d.rows.filter(function (r) {
+      var drop = String(r[1]) === uid && String(r[0]) !== keepHash;
+      if (drop) cache.remove('s_' + String(r[0]));
+      return !drop;
+    });
+    if (keep.length !== d.rows.length) rewrite_(sh, d.headers, keep);
+  });
+}
+
+/** Xoá hẳn tài khoản: cần nhập lại mật khẩu */
+function deleteAccount_(uid, req) {
+  var u = findUser_('user_id', uid);
+  if (!u || !verifyHash_(String(req.password || ''), u.salt, u.pass_hash)) throw new Error('Mật khẩu không đúng');
+  withLock_(function () {
+    Object.keys(TABLES).forEach(function (t) { replace_(uid, t, []); });
+    var sh = sheet_('Users', SYS.Users);
+    var d = readSheet_(sh);
+    rewrite_(sh, d.headers, d.rows.filter(function (r) { return String(r[0]) !== uid; }));
+  });
+  revokeSessions_(uid, '');
   return { ok: true };
 }
 
@@ -378,22 +507,24 @@ function newSession_(uid) {
   var keep = d.rows.filter(function (r) { return r[3] && new Date(r[3]) > now; });
   if (keep.length !== d.rows.length) rewrite_(sh, d.headers, keep);
   ensureCapacity_(sh, Math.max(1, sh.getLastRow()), 1);
-  sh.getRange(Math.max(1, sh.getLastRow()) + 1, 1, 1, 4).setValues([[token, uid, now.toISOString(), exp.toISOString()]]);
-  CacheService.getScriptCache().put('s_' + token, uid, 21600);
+  var th = sha256_(token); // Sheet chỉ lưu mã băm của phiên → lộ Sheet cũng không chiếm được phiên
+  sh.getRange(Math.max(1, sh.getLastRow()) + 1, 1, 1, 4).setValues([[th, uid, now.toISOString(), exp.toISOString()]]);
+  CacheService.getScriptCache().put('s_' + th, uid, 21600);
   return token;
 }
 
 function auth_(token) {
-  if (!token) throw new Error('AUTH: Chưa đăng nhập');
+  if (!token || typeof token !== 'string' || token.length > 100) throw new Error('AUTH: Chưa đăng nhập');
+  var th = sha256_(token);
   var cache = CacheService.getScriptCache();
-  var uid = cache.get('s_' + token);
+  var uid = cache.get('s_' + th);
   if (uid) return uid;
   var d = readSheet_(sheet_('Sessions', SYS.Sessions));
   for (var k = 0; k < d.rows.length; k++) {
-    if (String(d.rows[k][0]) === String(token)) {
+    if (String(d.rows[k][0]) === th) {
       if (new Date(d.rows[k][3]) < new Date()) break;
       uid = String(d.rows[k][1]);
-      cache.put('s_' + token, uid, 21600);
+      cache.put('s_' + th, uid, 21600);
       return uid;
     }
   }
@@ -401,13 +532,14 @@ function auth_(token) {
 }
 
 function logout_(token) {
+  var th = sha256_(token);
   withLock_(function () {
     var sh = sheet_('Sessions', SYS.Sessions);
     var d = readSheet_(sh);
-    var keep = d.rows.filter(function (r) { return String(r[0]) !== String(token); });
+    var keep = d.rows.filter(function (r) { return String(r[0]) !== th; });
     if (keep.length !== d.rows.length) rewrite_(sh, d.headers, keep);
   });
-  CacheService.getScriptCache().remove('s_' + token);
+  CacheService.getScriptCache().remove('s_' + th);
   return { ok: true };
 }
 
@@ -587,7 +719,7 @@ function writeMarket_(rows, errors, now) {
     if (pos[r.code] === undefined) { pos[r.code] = d.rows.length; d.rows.push(line); } else d.rows[pos[r.code]] = line;
   });
   Object.keys(errBy).forEach(function (c) { if (pos[c] !== undefined && !rows.some(function (r) { return r.code === c; })) d.rows[pos[c]][H.indexOf('error')] = String(errBy[c]).slice(0, 300); });
-  if (d.rows.length) { ensureCapacity_(sh, 1, d.rows.length); sh.getRange(2, 1, d.rows.length, H.length).setValues(d.rows); }
+  if (d.rows.length) { ensureCapacity_(sh, 1, d.rows.length); sh.getRange(2, 1, d.rows.length, H.length).setValues(resafe_(d.rows)); }
   // lịch sử theo ngày (mỗi mã 1 dòng / ngày)
   var hs = sheet_('MarketHistory', SYS.MarketHistory); var hd = readSheet_(hs);
   var HH = hd.headers, di = HH.indexOf('date'), hci = HH.indexOf('code');
@@ -597,9 +729,9 @@ function writeMarket_(rows, errors, now) {
     var o = { date: r.date, code: r.code, kind: r.kind, buy: r.buy, sell: r.sell, price: r.price, source: r.source, updated_at: now };
     var line = HH.map(function (h) { return o[h] === undefined ? '' : o[h]; });
     var key = r.date + '|' + r.code;
-    if (hpos[key] !== undefined) hs.getRange(hpos[key] + 2, 1, 1, HH.length).setValues([line]); else appends.push(line);
+    if (hpos[key] !== undefined) hs.getRange(hpos[key] + 2, 1, 1, HH.length).setValues(resafe_([line])); else appends.push(line);
   });
-  if (appends.length) { var lr = Math.max(1, hs.getLastRow()); ensureCapacity_(hs, lr, appends.length); hs.getRange(lr + 1, 1, appends.length, HH.length).setValues(appends); }
+  if (appends.length) { var lr = Math.max(1, hs.getLastRow()); ensureCapacity_(hs, lr, appends.length); hs.getRange(lr + 1, 1, appends.length, HH.length).setValues(resafe_(appends)); }
 }
 
 /** Dữ liệu giá gửi về app: giá mới nhất + giá cuối mỗi tháng (36 tháng) + 45 ngày gần nhất */
@@ -630,7 +762,7 @@ function marketForClient_() {
 
 function refreshMarket_(req) {
   var cache = CacheService.getScriptCache();
-  var codes = (req.codes || []).map(function (c) { return String(c).toUpperCase(); }).filter(function (c) { return CODE_RE.test(c); }).slice(0, 30);
+  var codes = (Array.isArray(req.codes) ? req.codes : []).slice(0, 60).map(function (c) { return String(c).toUpperCase(); }).filter(function (c) { return CODE_RE.test(c); }).slice(0, 30);
   var key = 'mkt_' + codes.sort().join(',');
   if (cache.get('mkt_busy') || (cache.get(key) && !req.force)) return { ok: true, throttled: true, market: marketForClient_() };
   cache.put('mkt_busy', '1', 120);
