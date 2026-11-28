@@ -66,7 +66,7 @@ git push -u origin main
 4. **Deploy**. Mở link `https://<tên>.vercel.app` trên điện thoại → Đăng ký → chọn “Dữ liệu trống” hoặc “Nạp dữ liệu mẫu”.
 5. Trên điện thoại: Safari → Chia sẻ → *Thêm vào MH chính* (iPhone) hoặc Chrome → *Cài đặt ứng dụng* (Android).
 
-**Đổi sang Google Sheet khác sau này:** tạo Google Sheet mới theo Bước 1–2, rồi sửa `GAS_URL` trên Vercel (Settings → Environment Variables → Redeploy). Không cần redeploy cũng được: trong app mở **Thêm → Nơi lưu dữ liệu** (hoặc “Cấu hình kết nối” ở màn hình đăng nhập), dán link `/exec` mới – link này lưu trên từng thiết bị.
+**Link Google Apps Script chỉ nằm trong biến môi trường `GAS_URL` trên Vercel** – không có trong mã nguồn và không hiện trên giao diện; trình duyệt chỉ gọi `/api/gas`. Đổi sang Google Sheet khác: tạo Google Sheet mới theo Bước 1–2, sửa `GAS_URL` (Settings → Environment Variables) rồi **Redeploy**. Link dạng `.../macros/u/0/s/.../exec` hay có `?…` ở cuối được tự chuẩn hoá; link `/dev` hoặc link Google Sheet sẽ bị từ chối.
 
 **Khi sửa `Code.gs`:** Triển khai → Quản lý các bản triển khai → bút chì → Phiên bản: *Phiên bản mới* → Triển khai (giữ nguyên URL).
 
@@ -75,8 +75,8 @@ git push -u origin main
 2. Trong Apps Script: dán đè `Code.gs` mới → Lưu → chạy **setup** một lần (cấp thêm quyền lấy giá, cài lịch chạy; dữ liệu cũ giữ nguyên, các cột mới tự được thêm).
 3. Triển khai → Quản lý các bản triển khai → bút chì → *Phiên bản mới* → Triển khai. URL `/exec` không đổi nên không cần sửa Vercel.
 
-### Chạy thử không cần cài đặt
-Trên màn hình đăng nhập → **Cấu hình kết nối → Dùng thử trên máy**: dữ liệu lưu trong trình duyệt, xem được toàn bộ tính năng với dữ liệu mẫu. Chạy cục bộ: `python3 -m http.server 8000` rồi mở `http://localhost:8000`.
+### Chạy thử khi phát triển
+Chạy cục bộ: `python3 -m http.server 8000`, mở `http://localhost:8000`, trong Console gõ `localStorage.setItem('mbp_dev_local','1')` rồi tải lại trang: dữ liệu lưu trong trình duyệt (chế độ này không hiện trên giao diện người dùng).
 
 ---
 

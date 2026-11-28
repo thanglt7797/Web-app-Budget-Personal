@@ -3,47 +3,43 @@
  *  - LocalBackend: chế độ dùng thử, lưu ngay trên trình duyệt (localStorage).
  */
 (function () {
-  const CFG = Object.assign({ API_URL: '/api/gas', GAS_URL: '', ALLOW_LOCAL: true }, window.APP_CONFIG || {});
+  const CFG = Object.assign({ API_URL: '/api/gas' }, window.APP_CONFIG || {});
   const CONN_KEY = 'mbp_conn';
   const SESSION_KEY = 'mbp_session';
 
+  // Link Google Apps Script KHÔNG nằm ở trình duyệt: chỉ cấu hình trong biến môi trường GAS_URL trên Vercel.
+  // Chế độ dùng thử (lưu trên trình duyệt) chỉ dành cho phát triển: localStorage 'mbp_dev_local' = '1'.
+  const DEV_LOCAL_KEY = 'mbp_dev_local';
+  try { localStorage.removeItem(CONN_KEY); } catch (e) { /* bỏ qua */ }
   function getConn() {
-    try { return Object.assign({ mode: 'remote', gasUrl: '' }, JSON.parse(localStorage.getItem(CONN_KEY) || '{}')); } catch (e) { return { mode: 'remote', gasUrl: '' }; }
+    let dev = false; try { dev = localStorage.getItem(DEV_LOCAL_KEY) === '1'; } catch (e) { /* bỏ qua */ }
+    return { mode: dev ? 'local' : 'remote' };
   }
-  function setConn(c) { localStorage.setItem(CONN_KEY, JSON.stringify(c)); }
+  function setConn() { /* không còn cấu hình phía người dùng */ }
 
   class ApiError extends Error {
     constructor(msg, code) { super(msg); this.code = code; }
   }
 
   // ------------------------------------------------------------ Remote
+  const MSG = {
+    NO_GAS_URL: 'Máy chủ chưa được kết nối Google Sheet. Vui lòng thử lại sau.',
+    BAD_GAS_URL: 'Máy chủ cấu hình chưa đúng. Vui lòng thử lại sau.',
+    GAS_HTML: 'Máy chủ dữ liệu chưa sẵn sàng. Vui lòng thử lại sau.',
+    PROXY_ERROR: 'Không kết nối được máy chủ dữ liệu. Vui lòng thử lại.',
+  };
   const Remote = {
     name: 'remote',
     async call(payload) {
-      const conn = getConn();
-      const gas = (conn.gasUrl || CFG.GAS_URL || '').trim();
-      const body = JSON.stringify(payload);
       let res = null;
       try {
-        const headers = { 'Content-Type': 'text/plain;charset=utf-8' };
-        if (gas) headers['x-gas-url'] = gas;
-        const r = await fetch(CFG.API_URL, { method: 'POST', headers, body });
+        const r = await fetch(CFG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
         const ct = r.headers.get('content-type') || '';
-        if (r.ok && ct.includes('json')) res = await r.json();
-      } catch (e) { /* không có proxy */ }
-      if (!res || (res.code === 'NO_GAS_URL' && gas)) {
-        if (!gas) {
-          if (res) throw new ApiError(res.error, res.code);
-          throw new ApiError('Chưa kết nối được máy chủ. Mở "Cấu hình kết nối" và dán link Google Apps Script.', 'NO_SERVER');
-        }
-        try {
-          const r2 = await fetch(gas, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body, redirect: 'follow' });
-          res = await r2.json();
-        } catch (e) {
-          throw new ApiError('Không gọi được Google Apps Script. Kiểm tra link /exec và quyền truy cập "Bất kỳ ai".', 'NETWORK');
-        }
-      }
+        if (ct.includes('json')) res = await r.json();
+      } catch (e) { /* mất mạng */ }
+      if (!res) throw new ApiError('Không kết nối được máy chủ. Kiểm tra mạng và thử lại.', 'NETWORK');
       if (!res.ok) {
+        if (MSG[res.code]) throw new ApiError(MSG[res.code], 'NO_SERVER');
         const msg = String(res.error || 'Lỗi không xác định');
         throw new ApiError(msg.replace(/^AUTH:\s*/, ''), msg.startsWith('AUTH:') ? 'AUTH' : res.code || 'SERVER');
       }
@@ -55,7 +51,7 @@
   const LDB = 'mbp_local_db';
   const ldb = () => { try { return JSON.parse(localStorage.getItem(LDB) || '') || { users: [], sessions: {}, data: {} }; } catch (e) { return { users: [], sessions: {}, data: {} }; } };
   const lsave = (d) => {
-    try { localStorage.setItem(LDB, JSON.stringify(d)); } catch (e) { throw new ApiError('Bộ nhớ trình duyệt đã đầy. Hãy chuyển sang lưu trên Google Sheet.', 'QUOTA'); }
+    try { localStorage.setItem(LDB, JSON.stringify(d)); } catch (e) { throw new ApiError('Bộ nhớ trình duyệt đã đầy.', 'QUOTA'); }
   };
   async function sha(s) {
     if (window.crypto && crypto.subtle) {

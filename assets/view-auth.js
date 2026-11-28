@@ -1,12 +1,7 @@
-/* view-auth.js – đăng nhập, đăng ký, cấu hình kết nối Google Sheet, khởi tạo dữ liệu */
+/* view-auth.js – đăng nhập, đăng ký, khởi tạo dữ liệu */
 (function () {
   const App = window.App; const esc = App.esc;
   let mode = 'login';
-  const connText = () => {
-    const c = API.getConn();
-    if (c.mode === 'local') return 'Dùng thử: dữ liệu lưu trên trình duyệt này';
-    return c.gasUrl ? 'Lưu trên Google Sheet (link tự cấu hình)' : 'Lưu trên Google Sheet';
-  };
   App.resetAuth = () => { mode = 'login'; };
   App.views.auth = () => {
     const reg = mode === 'register';
@@ -23,7 +18,7 @@
         <div class="btns"><button class="btn pri block" type="submit" id="authBtn">${reg ? 'Tạo tài khoản' : 'Đăng nhập'}</button></div>
       </form>
       <div class="switchlink">${reg ? 'Đã có tài khoản?' : 'Chưa có tài khoản?'} <button type="button" id="authSwitch">${reg ? 'Đăng nhập' : 'Đăng ký'}</button></div>
-      <div class="conn-line"><span class="sync"></span><span>${esc(connText())}</span><button type="button" data-act="connConfig">Cấu hình kết nối</button></div>
+      <div class="conn-line"><span class="sync"></span><span>${API.getConn().mode === 'local' ? 'Chế độ phát triển: lưu trên trình duyệt' : 'Dữ liệu lưu trên Google Sheet'}</span></div>
     </div>`;
   };
   App.bindAuth = (root) => {
@@ -49,37 +44,6 @@
         show(ex.message);
         btn.disabled = false; btn.textContent = mode === 'register' ? 'Tạo tài khoản' : 'Đăng nhập';
       }
-    });
-  };
-
-  App.actions.connConfig = () => {
-    const c = API.getConn();
-    App.sheet(`<h3>Cấu hình kết nối<button class="icon-btn" data-close>${App.icon('x')}</button></h3>
-      <div class="seg" id="cm"><button type="button" data-m="remote" class="${c.mode !== 'local' ? 'on' : ''}">Google Sheet</button><button type="button" data-m="local" class="${c.mode === 'local' ? 'on' : ''}">Dùng thử trên máy</button></div>
-      <div id="remoteBox" class="${c.mode === 'local' ? 'hidden' : ''}">
-        <label class="field"><span>Link Google Apps Script (Web App)</span><input class="input" id="gasUrl" value="${esc(c.gasUrl)}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
-        <div class="hint">Để trống nếu đã khai báo biến môi trường <b>GAS_URL</b> trên Vercel. Link này lưu trên thiết bị hiện tại.</div>
-      </div>
-      <div id="localBox" class="info-box ${c.mode === 'local' ? '' : 'hidden'}">Dữ liệu chỉ nằm trong trình duyệt này, không đồng bộ sang máy khác. Phù hợp để xem thử ứng dụng.</div>
-      <div id="connRes" class="hint"></div>
-      <div class="btns"><button class="btn" id="connTest" type="button">Kiểm tra</button><button class="btn pri" id="connSave" type="button">Lưu cấu hình</button></div>`, (sh) => {
-      let m = c.mode === 'local' ? 'local' : 'remote';
-      sh.querySelector('[data-close]').onclick = () => App.closeSheet();
-      sh.querySelectorAll('#cm button').forEach((b) => b.addEventListener('click', () => {
-        m = b.dataset.m; sh.querySelectorAll('#cm button').forEach((x) => x.classList.toggle('on', x === b));
-        sh.querySelector('#remoteBox').classList.toggle('hidden', m === 'local'); sh.querySelector('#localBox').classList.toggle('hidden', m !== 'local');
-      }));
-      const apply = () => API.setConn({ mode: m, gasUrl: sh.querySelector('#gasUrl').value.trim() });
-      sh.querySelector('#connTest').onclick = async () => {
-        const res = sh.querySelector('#connRes'); const old = API.getConn(); apply(); res.textContent = 'Đang kiểm tra…';
-        try { const r = await API.ping(); res.innerHTML = '<b class="pos">Kết nối tốt.</b> ' + (r.local ? 'Chế độ dùng thử.' : 'Google Sheet: ' + esc(r.sheet || '') + ' (v' + esc(r.version || '') + ')'); }
-        catch (e) { res.innerHTML = '<b class="neg">Chưa kết nối được.</b> ' + esc(e.message); }
-        API.setConn(old);
-      };
-      sh.querySelector('#connSave').onclick = () => {
-        const prev = API.getConn().mode; apply(); App.closeSheet();
-        if (prev !== m && App.state.session) { App.toast('Đã đổi nơi lưu – vui lòng đăng nhập lại'); App.logout(true); } else App.render();
-      };
     });
   };
 

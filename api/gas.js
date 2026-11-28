@@ -2,11 +2,18 @@
  * Vercel Serverless Function: /api/gas
  * Chuyển tiếp mọi yêu cầu của web app tới Google Apps Script Web App (Google Sheet).
  *
- * Cấu hình: Vercel → Project → Settings → Environment Variables
+ * Cấu hình DUY NHẤT: Vercel → Project → Settings → Environment Variables
  *   GAS_URL = https://script.google.com/macros/s/XXXXXXXX/exec
- * (Có thể để trống và dán link trong màn hình "Cấu hình kết nối" của app – app sẽ gửi kèm header x-gas-url.)
+ * Link này chỉ nằm trên máy chủ, không bao giờ gửi về trình duyệt.
  */
-const ALLOWED = /^https:\/\/script\.google(usercontent)?\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec(\?.*)?$/;
+const ALLOWED = /^https:\/\/script\.google(usercontent)?\.com\/(a\/macros\/[^/]+|macros)\/s\/[A-Za-z0-9_-]+\/exec$/;
+
+// Chuẩn hoá các dạng link hay gặp khi copy: .../macros/u/0/s/..., thừa khoảng trắng, dấu "/" cuối, tham số ?...
+function normalize(url) {
+  let u = String(url || '').trim().replace(/[?#].*$/, '').replace(/\/+$/, '');
+  u = u.replace(/\/macros\/u\/\d+\/s\//, '/macros/s/');
+  return u;
+}
 
 function readBody(req) {
   if (req.body !== undefined && req.body !== null) {
@@ -22,28 +29,29 @@ function readBody(req) {
   });
 }
 
-module.exports = async function handler(req, res) {
+function send(res, obj) { res.status(200).send(JSON.stringify(obj)); }
+
+async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  const headerUrl = String(req.headers['x-gas-url'] || '').trim();
-  const envUrl = String(process.env.GAS_URL || '').trim();
-  const target = headerUrl && ALLOWED.test(headerUrl) ? headerUrl : envUrl;
+  const target = normalize(process.env.GAS_URL);
 
-  if (req.method === 'GET') {
-    res.status(200).send(JSON.stringify({ ok: true, proxy: true, configured: Boolean(envUrl), usingHeader: Boolean(headerUrl && ALLOWED.test(headerUrl)) }));
-    return;
-  }
+  if (req.method === 'GET') { send(res, { ok: true, proxy: true, configured: ALLOWED.test(target) }); return; }
   if (req.method !== 'POST') { res.status(405).send(JSON.stringify({ ok: false, error: 'Method not allowed' })); return; }
   if (!target) {
-    res.status(200).send(JSON.stringify({ ok: false, code: 'NO_GAS_URL', error: 'Chưa cấu hình đường dẫn Google Apps Script (biến môi trường GAS_URL trên Vercel hoặc trong màn hình Cấu hình kết nối).' }));
+    console.error('[gas] Thiếu biến môi trường GAS_URL');
+    send(res, { ok: false, code: 'NO_GAS_URL', error: 'Máy chủ chưa được kết nối Google Sheet.' });
     return;
   }
   if (!ALLOWED.test(target)) {
-    res.status(200).send(JSON.stringify({ ok: false, code: 'BAD_GAS_URL', error: 'GAS_URL không đúng định dạng https://script.google.com/macros/s/.../exec' }));
+    console.error('[gas] GAS_URL sai định dạng (cần https://script.google.com/macros/s/<id>/exec)');
+    send(res, { ok: false, code: 'BAD_GAS_URL', error: 'Máy chủ cấu hình chưa đúng.' });
     return;
   }
   try {
     const body = await readBody(req);
+    let action = '';
+    try { action = JSON.parse(body).action || ''; } catch (e) { /* bỏ qua */ }
     const r = await fetch(target, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -52,11 +60,17 @@ module.exports = async function handler(req, res) {
     });
     const text = await r.text();
     if (!text.trim().startsWith('{')) {
-      res.status(200).send(JSON.stringify({ ok: false, code: 'GAS_HTML', error: 'Apps Script không trả về JSON. Kiểm tra lại: đã triển khai Web App với quyền "Bất kỳ ai" và dùng đúng link /exec.' }));
+      console.error('[gas] Apps Script trả về không phải JSON', { action, status: r.status, url: r.url.replace(/\/s\/[^/]+/, '/s/***'), head: text.slice(0, 300) });
+      send(res, { ok: false, code: 'GAS_HTML', error: 'Máy chủ dữ liệu chưa sẵn sàng.' });
       return;
     }
     res.status(200).send(text);
   } catch (err) {
-    res.status(200).send(JSON.stringify({ ok: false, code: 'PROXY_ERROR', error: 'Không kết nối được Google Apps Script: ' + (err && err.message ? err.message : err) }));
+    console.error('[gas] Lỗi gọi Apps Script', err && err.message ? err.message : err);
+    send(res, { ok: false, code: 'PROXY_ERROR', error: 'Không kết nối được máy chủ dữ liệu.' });
   }
-};
+}
+
+module.exports = handler;
+module.exports.normalize = normalize;
+module.exports.ALLOWED = ALLOWED;

@@ -10,7 +10,7 @@
       <div class="menu-grid">${it('cashflow', 'flow', 'Dòng tiền', 'Thực tế và dự báo 16 tháng')}${it('plan', 'plan', 'Kế hoạch', 'Lương, thuế, BHXH, mục tiêu')}${it('assets', 'wallet', 'Tài sản & nợ', 'Thẻ, trả góp, công nợ, đầu tư')}${it('settings', 'gear', 'Thiết lập', 'Tài khoản, danh mục, giả định')}</div>
       <div class="section"><h2>Tài khoản đăng nhập</h2><div class="list">
         <div class="li static"><div class="ico">${App.icon('user')}</div><div class="grow"><div class="t">${esc(s.user.name || '')}</div><div class="d">${esc(s.user.email || '')}</div></div></div>
-        <div class="li" data-act="connConfig"><div class="grow"><div class="t">Nơi lưu dữ liệu</div><div class="d">${conn.mode === 'local' ? 'Dùng thử trên trình duyệt này' : 'Google Sheet' + (conn.gasUrl ? ' (link tự cấu hình)' : '')}</div></div></div>
+        <div class="li static"><div class="grow"><div class="t">Nơi lưu dữ liệu</div><div class="d">${conn.mode === 'local' ? 'Chế độ phát triển: trình duyệt này' : 'Google Sheet'}</div></div></div>
         <div class="li" data-act="changePw"><div class="grow t">Đổi mật khẩu</div></div>
         <div class="li" data-act="theme"><div class="grow"><div class="t">Giao diện</div><div class="d">${{ auto: 'Theo máy', light: 'Sáng', dark: 'Tối' }[App.ui.theme || 'auto']}</div></div></div>
         <div class="li" data-act="logout"><div class="grow t neg">Đăng xuất</div></div>

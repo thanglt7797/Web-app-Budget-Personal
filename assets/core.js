@@ -376,7 +376,7 @@
     if (!s.session) { root.innerHTML = App.views.auth(); App.bindAuth && App.bindAuth(root); return; }
     if (s.loading && !s.tables) { root.innerHTML = `<div class="loading"><div><div class="spinner"></div>Đang tải dữ liệu từ Google Sheet…</div></div>`; return; }
     if (!s.tables) {
-      root.innerHTML = `<div class="auth"><div class="err-box">${esc(s.loadErr || 'Không tải được dữ liệu')}</div><div class="btns"><button class="btn pri" data-act="reload">Thử lại</button><button class="btn" data-act="logout">Đăng xuất</button></div><div class="conn-line"><button data-act="connConfig">Cấu hình kết nối</button></div></div>`;
+      root.innerHTML = `<div class="auth"><div class="err-box">${esc(s.loadErr || 'Không tải được dữ liệu')}</div><div class="btns"><button class="btn pri" data-act="reload">Thử lại</button><button class="btn" data-act="logout">Đăng xuất</button></div></div>`;
       return;
     }
     if (!App.rows('Categories').length) { root.innerHTML = App.views.onboarding(); return; }
