@@ -70,7 +70,7 @@
     const usd = A.inv.market.USD;
 
     return App.topbar('Tổng quan', esc(sub), { unit: true }) + `<div class="page">
-      <div class="hero"><div class="label">Tiền hiện có</div>
+      <div class="dash-top"><div class="hero"><div class="label">Tiền hiện có</div>
         <div class="big">${money(k.cashNow)}<span class="cur">đ</span></div>
         <div class="delta ${sgnCls(k.cashChange)}">So với đầu tháng: ${k.cashChange >= 0 ? '+' : ''}${compact(k.cashChange)}</div></div>
       <div class="kpis">
@@ -80,7 +80,7 @@
         <div class="kpi tap" data-act="goAssets" data-tab="card"><div class="k">Hạn mức thẻ còn dùng</div><div class="v">${compact(k.cardAvailable)}</div><div class="s">${pct(k.cardPct, 0)} hạn mức, kỳ này cần trả ${compact(k.cardPayable)}</div></div>
         <div class="kpi tap" data-act="goAssets" data-tab="debt"><div class="k">Người khác còn nợ mình</div><div class="v">${compact(k.receivable)}</div><div class="s">${A.openCount} người chưa tất toán</div></div>
         <div class="kpi"><div class="k">Tài sản ròng</div><div class="v ${sgnCls(o.netWorth)}">${compact(o.netWorth)}</div><div class="s">Tiền, tiết kiệm, đầu tư, công nợ, trừ nợ thẻ</div></div>
-      </div>
+      </div></div>
 
       <section class="section"><h2>Dòng tiền từng tháng <small>dự báo so với ngân sách</small></h2>
         <div class="card">${App.monthChart(mt)}</div>
@@ -90,7 +90,7 @@
         <div class="hint">Đơn vị: ${App.unitName()}. Chạm nút đơn vị trên cùng để đổi.</div>
       </section>
 
-      <section class="section"><h2>Số dư theo tài khoản</h2>
+      <div class="cols"><section class="section"><h2>Số dư theo tài khoản</h2>
         <div class="row" style="margin-bottom:8px"><label class="grow" style="font-size:13px;color:var(--ink-2)">Xem số dư đến ngày <input class="input" type="date" data-chg="ovAsOf" value="${esc(B.asOf)}" style="min-height:38px;padding:6px 10px;font-size:14px;margin-top:4px"></label>
           ${B.asOf ? '<button class="btn sm" data-act="ovAsOfClear" style="align-self:flex-end">Mới nhất</button>' : ''}</div>
         <div class="list">${B.cashRows.map(balLi).join('')}
@@ -112,7 +112,7 @@
           <div class="li static"><div class="grow"><div class="t">Trừ: nợ thẻ & ví trả sau cuối kỳ</div></div><div class="amt ${sgnCls(br.debt)}">${money(br.debt)}</div></div>
           <div class="li static sum"><div class="grow"><div class="t">Tiền thật sự còn lại</div></div><div class="amt">${money(br.trueCash)}</div></div>
         </div>
-      </section>
+      </section></div>
 
       <section class="section"><h2>Tài sản, thẻ tín dụng và công nợ</h2>
         <div class="card"><div class="kv">${nwRows}<div class="sep"></div><div class="k"><b>Tài sản ròng</b></div><div class="v">${money(o.netWorth)}</div></div></div>

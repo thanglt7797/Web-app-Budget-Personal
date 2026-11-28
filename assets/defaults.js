@@ -1,4 +1,4 @@
-/* defaults.js – dữ liệu khởi tạo cho tài khoản mới (danh mục giống file Excel gốc). Tự sinh từ demo-data.json */
+/* defaults.js – dữ liệu khởi tạo cho tài khoản mới (danh mục giống file Excel gốc). danh mục chuẩn */
 window.DEFAULTS = {"categories":[["Lương","Lương công việc chính","Income","Cash In","salary_main",""],
 ["Lương","Lương việc phụ (freelance)","Income","Cash In","salary_side",""],
 ["Thưởng & incentive","Thưởng công việc chính","Income","Cash In","bonus_main",""],

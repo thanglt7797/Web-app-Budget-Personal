@@ -111,34 +111,4 @@
     });
   };
 
-  App.views.onboarding = () => {
-    const name = (App.state.session.user && App.state.session.user.name) || '';
-    const now = new Date(); const mk = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
-    return `<div class="auth">
-      <div class="brand">${App.logo}<div><b>Chào ${esc(name)}</b><span>Tài khoản mới, chưa có dữ liệu</span></div></div>
-      <h2>Bắt đầu thế nào?</h2>
-      <p class="lead">Bạn có thể đổi mọi thứ sau trong Thiết lập.</p>
-      <div class="card stack">
-        <b>Dữ liệu trống với danh mục chuẩn</b>
-        <div class="hint" style="margin:0">76 hạng mục thu chi, 9 tài khoản mẫu, biểu thuế TNCN và bảo hiểm như file Excel gốc.</div>
-        <label class="field"><span>Tháng bắt đầu kế hoạch (16 tháng)</span><input class="input" type="month" id="obStart" value="${mk}"></label>
-        <button class="btn pri block" data-act="obSeed">Bắt đầu</button>
-      </div>
-      <div class="card stack">
-        <b>Nạp dữ liệu mẫu từ file Excel</b>
-        <div class="hint" style="margin:0">866 giao dịch, ngân sách 16 tháng, kế hoạch lương thuế, đầu tư… để xem app hoạt động với số liệu thật của file.</div>
-        <button class="btn block" data-act="obDemo">Nạp dữ liệu mẫu</button>
-      </div>
-      <div class="conn-line"><button data-act="logout">Đăng xuất</button></div>
-    </div>`;
-  };
-  App.actions.obSeed = () => {
-    const v = document.getElementById('obStart').value || new Date().toISOString().slice(0, 7);
-    App.commit(App.seedOps(v));
-    App.toast('Đã tạo dữ liệu khởi đầu');
-  };
-  App.actions.obDemo = async (el) => {
-    el.disabled = true; el.textContent = 'Đang nạp…';
-    try { await App.loadDemo(); App.toast('Đã nạp dữ liệu mẫu'); } catch (e) { App.toast('Không nạp được: ' + e.message, true); el.disabled = false; }
-  };
 })();

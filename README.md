@@ -21,7 +21,6 @@ Phiên bản web app (tối ưu cho điện thoại) của file Excel **My Budge
 | `assets/view-*.js` | Các màn hình: Tổng quan, Giao dịch, Ngân sách, Dòng tiền, Kế hoạch, Tài sản & nợ, Thiết lập |
 | `assets/core.js`, `assets/api.js` | Trạng thái, đồng bộ dữ liệu, kết nối máy chủ |
 | `assets/config.js` | Cấu hình phía trình duyệt (thường không cần sửa) |
-| `assets/demo-data.json` | Dữ liệu mẫu trích từ file Excel (866 giao dịch…) |
 | `api/gas.js` | Hàm Vercel chuyển tiếp yêu cầu tới Google Apps Script (đọc biến `GAS_URL`) |
 | `apps-script/Code.gs` | Mã backend dán vào Google Apps Script của file Google Sheet |
 | `data-template/Budget_Data_Template.xlsx` | File mẫu để tạo Google Sheet lưu dữ liệu |
@@ -63,7 +62,7 @@ git push -u origin main
 1. vercel.com → **Add New → Project** → chọn repo vừa tạo.
 2. Framework Preset: **Other**. Build Command / Output Directory: để trống.
 3. **Environment Variables**: thêm `GAS_URL` = URL `/exec` ở Bước 2.
-4. **Deploy**. Mở link `https://<tên>.vercel.app` trên điện thoại → Đăng ký → chọn “Dữ liệu trống” hoặc “Nạp dữ liệu mẫu”.
+4. **Deploy**. Mở link `https://<tên>.vercel.app` → Đăng ký → **Thiết lập nhanh** 6 bước (kỳ kế hoạch, tài khoản & số dư, thu nhập, chi tiêu mỗi tháng, tiết kiệm & đầu tư) hoặc bỏ qua để dùng mặc định. Chạy lại bất cứ lúc nào: *Thiết lập → Thiết lập nhanh từng bước*.
 5. Trên điện thoại: Safari → Chia sẻ → *Thêm vào MH chính* (iPhone) hoặc Chrome → *Cài đặt ứng dụng* (Android).
 
 **Link Google Apps Script chỉ nằm trong biến môi trường `GAS_URL` trên Vercel** – không có trong mã nguồn và không hiện trên giao diện; trình duyệt chỉ gọi `/api/gas`. Đổi sang Google Sheet khác: tạo Google Sheet mới theo Bước 1–2, sửa `GAS_URL` (Settings → Environment Variables) rồi **Redeploy**. Link dạng `.../macros/u/0/s/.../exec` hay có `?…` ở cuối được tự chuẩn hoá; link `/dev` hoặc link Google Sheet sẽ bị từ chối.
@@ -80,6 +79,8 @@ Chạy cục bộ: `python3 -m http.server 8000`, mở `http://localhost:8000`, 
 
 ---
 
+**Giao diện:** điện thoại dùng thanh điều hướng dưới; iPad dọc giao diện rộng hơn, bảng nhập liệu hiện dạng hộp thoại giữa màn hình; máy tính và iPad ngang có thanh điều hướng bên trái, bố cục 2 cột (phím Esc đóng hộp thoại).
+
 ## 3. Tính năng – đối chiếu với file Excel
 
 | Sheet Excel | Trong app | Ghi chú |
@@ -92,7 +93,7 @@ Chạy cục bộ: `python3 -m http.server 8000`, mở `http://localhost:8000`, 
 | **Tài sản & nợ** | Thêm → *Tài sản & nợ* | Thẻ tín dụng: hạn mức, trả góp (+1 kỳ đã trả), cần trả kỳ này; công nợ từng người + chi tiết giao dịch + ghi nhanh khoản thu lại; **Đầu tư & USD**: giá thị trường hôm nay, nút Mua / Bán, danh mục với giá vốn bình quân, lãi/lỗ chưa bán và đã chốt, giá cuối tháng (tự động + nhập tay), số lượng nắm giữ, giá trị – vốn – lãi lỗ theo lớp tài sản |
 | **Thiết lập** | Thêm → *Thiết lập* | Tài khoản & ví (vai trò, hạn mức, lãi suất), danh mục thu chi (đổi tên tự cập nhật giao dịch), kỳ kế hoạch & tháng báo cáo, thuế TNCN + biểu thuế, bảo hiểm, kỳ tính lương, tỷ lệ để dành, hệ số trượt giá; sao lưu / khôi phục JSON, nạp dữ liệu mẫu |
 
-**Độ chính xác:** với dữ liệu mẫu, bộ máy tính toán được đối chiếu với **12.305 ô** của file Excel (Ngân sách, Dòng tiền, Kế hoạch, Tài sản & nợ, Tổng quan, Nhật ký) – tất cả khớp. Chạy `node tests/engine.test.js` để kiểm tra lại các chỉ tiêu chính.
+**Độ chính xác:** với bộ dữ liệu trích từ file Excel gốc (`tests/fixtures/excel-sample.json`, chỉ dùng để kiểm thử, không đưa lên website), bộ máy tính toán được đối chiếu với **12.305 ô** của file Excel (Ngân sách, Dòng tiền, Kế hoạch, Tài sản & nợ, Tổng quan, Nhật ký) – tất cả khớp. Chạy `node tests/engine.test.js` để kiểm tra lại các chỉ tiêu chính.
 
 ### USD và giá tự động mỗi ngày (bản 1.1)
 - **Lớp tài sản mới “Ngoại tệ”** và tài khoản *Tài khoản ngoại tệ (USD)*. USD được định giá theo **giá chợ đen mua vào** (số tiền nhận được nếu bán ngay); vàng theo giá mua vào; cổ phiếu/ETF theo giá đóng cửa gần nhất.
@@ -165,7 +166,7 @@ Ghi dữ liệu: app cập nhật ngay trên máy rồi đồng bộ lên Google
 ```bash
 node tests/engine.test.js   # đối chiếu số liệu với Excel
 node tests/gas.test.js      # backend Code.gs trên Google Sheet giả lập: đăng ký, đăng nhập, phân quyền theo user, lưu/xóa,
-                            # lấy giá USD/vàng/cổ phiếu (dữ liệu mẫu), nguồn dự phòng, chống ghi trùng, giới hạn tần suất,
+                            # lấy giá USD/vàng/cổ phiếu (dữ liệu giả lập), nguồn dự phòng, chống ghi trùng, giới hạn tần suất,
                             # bảo mật: chèn công thức, khoá API, băm phiên/mật khẩu, giới hạn, xoá tài khoản
 node tests/proxy.test.js    # proxy Vercel: ẩn link, Origin, hành động hợp lệ, kích thước, giới hạn tần suất
 ```

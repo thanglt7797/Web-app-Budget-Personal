@@ -2,7 +2,7 @@
 import fs from 'fs';
 const BASE = process.env.BASE || 'https://fingolden.online';
 const GAS = process.env.GAS_DIRECT || '';
-const demo = JSON.parse(fs.readFileSync(process.env.DEMO || new URL('../assets/demo-data.json', import.meta.url), 'utf8'));
+const demo = JSON.parse(fs.readFileSync(process.env.DEMO || new URL('./fixtures/excel-sample.json', import.meta.url), 'utf8'));
 let pass = 0, fail = 0;
 const QUIET = !!process.env.QUIET;
 const ok = (c, m) => { if (c) { pass++; if (!QUIET) console.log('ok  ', m); } else { fail++; console.log('FAIL', m); } };

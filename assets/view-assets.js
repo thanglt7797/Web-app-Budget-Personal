@@ -19,7 +19,7 @@
       ${r.remaining > 0.5 ? `<button class="btn sm" data-act="instPay" data-id="${esc(r.id)}" style="min-height:28px;padding:3px 10px">+1 kỳ đã trả</button>` : '<span class="ok-badge ok">Đã trả xong</span>'}</div></div>`).join('');
     const ri = m.months.indexOf(m.reportMonth);
     const sched = C.instMonthTotals.map((v, i) => (i >= ri && v ? `<div class="kpi" style="padding:8px 10px"><div class="k">${mLabel(m.months[i])}</div><div class="v" style="font-size:15px">${compact(v)}</div></div>` : '')).join('');
-    return `<div class="card"><div class="kv">
+    return `<div class="cols"><div class="section" style="margin-top:0"><h2>Thẻ tín dụng</h2><div class="card"><div class="kv">
         <div class="k">Tổng hạn mức thẻ</div><div class="v">${money(C.totalLimit)}</div>
         <div class="k">Đang trả góp (còn lại)</div><div class="v">${money(C.instRemaining)}</div>
         <div class="k">Hạn mức còn lại sau khi trừ trả góp</div><div class="v">${money(C.limitAfterInst)}</div>
@@ -29,9 +29,9 @@
         <div class="k">Trả góp tháng này</div><div class="v">${money(C.instThisMonth)}</div>
         <div class="k"><b>Tổng cần trả kỳ này</b></div><div class="v">${money(C.payable)}</div>
         ${C.paylaterOutstanding ? `<div class="k">Dư nợ ví trả sau</div><div class="v">${money(C.paylaterOutstanding)}</div>` : ''}
-      </div><div class="hint">Hạn mức lấy từ tài khoản có vai trò "Thẻ tín dụng" trong Thiết lập. Số dư thẻ = hạn mức còn lại theo Nhật ký giao dịch.</div></div>
-      <div class="section"><h2>Các khoản trả góp</h2><div class="list">${inst || '<div class="empty"><b>Chưa có khoản trả góp</b></div>'}</div>
-        <div class="btns"><button class="btn" data-act="instAdd">Thêm khoản trả góp</button></div></div>
+      </div><div class="hint">Hạn mức lấy từ tài khoản có vai trò "Thẻ tín dụng" trong Thiết lập. Số dư thẻ = hạn mức còn lại theo Nhật ký giao dịch.</div></div></div>
+      <div class="section" style="margin-top:0"><h2>Các khoản trả góp</h2><div class="list">${inst || '<div class="empty"><b>Chưa có khoản trả góp</b></div>'}</div>
+        <div class="btns"><button class="btn" data-act="instAdd">Thêm khoản trả góp</button></div></div></div>
       ${sched ? `<div class="section"><h2>Lịch trả góp dự kiến <small>đưa vào dự báo hạng mục "Trả góp"</small></h2><div class="kpis">${sched}</div></div>` : ''}`;
   }
 
@@ -93,8 +93,8 @@
         <div class="kpi"><div class="k">Lãi / lỗ chưa bán</div><div class="v ${sgnCls(totV - totC)}">${(totV - totC >= 0 ? '+' : '') + compact(totV - totC)}</div><div class="s">Vốn đang nắm giữ ${compact(totC)}</div></div>
         <div class="kpi wide"><div class="k">Lãi / lỗ đã chốt khi bán</div><div class="v ${sgnCls(totR)}">${(totR >= 0 ? '+' : '') + money(totR)}</div><div class="s">Tính theo giá vốn bình quân, đã trừ phí</div></div></div>
       <div class="btns"><button class="btn green" data-act="tradeAdd" data-side="Mua">Mua</button><button class="btn" data-act="tradeAdd" data-side="Bán">Bán</button></div>
-      <div class="section"><h2>Danh mục đang theo dõi</h2><div class="list">${insList || '<div class="empty"><b>Chưa có mã nào</b>Thêm USD, vàng hoặc mã cổ phiếu để theo dõi.</div>'}</div><div class="btns"><button class="btn" data-act="insAdd">Thêm mã</button></div></div>
-      <div class="section"><h2>Sổ mua bán</h2><div class="list">${trList || '<div class="empty"><b>Chưa có lệnh mua bán</b></div>'}</div></div>
+      <div class="cols"><div class="section"><h2>Danh mục đang theo dõi</h2><div class="list">${insList || '<div class="empty"><b>Chưa có mã nào</b>Thêm USD, vàng hoặc mã cổ phiếu để theo dõi.</div>'}</div><div class="btns"><button class="btn" data-act="insAdd">Thêm mã</button></div></div>
+      <div class="section"><h2>Sổ mua bán</h2><div class="list">${trList || '<div class="empty"><b>Chưa có lệnh mua bán</b></div>'}</div></div></div>
       <div class="section"><h2>Giá cuối tháng <small>màu vàng: giá tự động</small></h2>${I.instruments.length ? `<div class="tbl-wrap"><table class="t"><thead>${ph}</thead><tbody>${pr}</tbody></table></div>` : ''}
         <div class="hint">Mã bật tự động lấy giá cuối mỗi tháng từ dữ liệu cập nhật hằng ngày. Giá nhập tay luôn được ưu tiên; xóa giá nhập tay để quay về giá tự động. Tháng chưa có giá dùng giá gần nhất trước đó.</div></div>
       <div class="section"><h2>Số lượng đang giữ cuối tháng</h2>${I.instruments.length ? `<div class="tbl-wrap"><table class="t"><thead>${qh}</thead><tbody>${qr}</tbody></table></div>` : ''}</div>

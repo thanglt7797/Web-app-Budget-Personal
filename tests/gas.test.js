@@ -89,7 +89,7 @@ ok(r2.ok, 'đăng nhập A');
 const rb = call({ action: 'register', email: 'b@x.com', password: 'secret2' });
 const tA = r2.token, tB = rb.token;
 ok(!call({ action: 'load' }).ok, 'load không token bị từ chối');
-const demo = require('../assets/demo-data.json');
+const demo = require('./fixtures/excel-sample.json');
 const ops = Object.keys(demo).map((t) => ({ op: 'replace', table: t, rows: demo[t] }));
 const rr = call({ action: 'batch', token: tA, ops });
 ok(rr.ok, 'nạp dữ liệu mẫu cho A ' + (rr.error || ''));

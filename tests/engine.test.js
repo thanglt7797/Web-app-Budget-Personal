@@ -1,7 +1,7 @@
 /* Đối chiếu bộ máy tính toán với các con số của file Excel gốc (chạy: node tests/engine.test.js).
  * Kiểm thử đầy đủ 12.305 ô đã chạy khi phát triển; ở đây giữ các chỉ tiêu chính. */
 const E = require('../assets/engine.js');
-const demo = require('../assets/demo-data.json');
+const demo = require('./fixtures/excel-sample.json');
 const raw = JSON.parse(JSON.stringify(demo));
 raw.Settings.push({ id: 'compat', value: JSON.stringify({ investAddBack: false }) }); // chế độ giống hệt Excel
 const m = E.compute(raw, { today: '2026-11-27' });

@@ -6,7 +6,7 @@
   App.views.more = (m) => {
     const s = App.state.session; const conn = API.getConn();
     const it = (r, ic, t, d) => `<a href="#/${r}">${App.icon(ic)}<b>${t}</b><span>${d}</span></a>`;
-    return App.topbar('Thêm') + `<div class="page">
+    return App.topbar('Thêm') + `<div class="page narrow">
       <div class="menu-grid">${it('cashflow', 'flow', 'Dòng tiền', 'Thực tế và dự báo 16 tháng')}${it('plan', 'plan', 'Kế hoạch', 'Lương, thuế, BHXH, mục tiêu')}${it('assets', 'wallet', 'Tài sản & nợ', 'Thẻ, trả góp, công nợ, đầu tư')}${it('settings', 'gear', 'Thiết lập', 'Tài khoản, danh mục, giả định')}</div>
       <div class="section"><h2>Tài khoản đăng nhập</h2><div class="list">
         <div class="li static"><div class="ico">${App.icon('user')}</div><div class="grow"><div class="t">${esc(s.user.name || '')}</div><div class="d">${esc(s.user.email || '')}</div></div></div>
@@ -27,9 +27,11 @@
     const item = (act, t, d) => `<div class="li" data-act="${act}"><div class="grow"><div class="t">${t}</div><div class="d">${d}</div></div></div>`;
     const pit = S.pit;
     return App.topbar('Thiết lập', 'Tài khoản, danh mục và giả định', { back: true }) + `<div class="page">
-      <div class="section"><h2>1. Tài khoản và ví <small>${accs.length}</small></h2><div class="list">${accList}</div><div class="btns"><button class="btn" data-act="accAdd">Thêm tài khoản</button></div></div>
+      <div class="cols"><div class="section"><h2>1. Tài khoản và ví <small>${accs.length}</small></h2><div class="list">${accList}</div><div class="btns"><button class="btn" data-act="accAdd">Thêm tài khoản</button></div></div>
       <div class="section"><h2>2. Danh mục thu chi <small>${m.categories.length} hạng mục</small></h2><div class="list">${catGroups}</div><div class="btns"><button class="btn" data-act="catAdd">Thêm hạng mục</button></div></div>
-      <div class="section"><h2>3. Kỳ kế hoạch và giả định</h2><div class="list">
+</div>
+      <div class="cols"><div class="section"><h2>3. Kỳ kế hoạch và giả định</h2><div class="list">
+        <div class="li" data-act="openSetup"><div class="ico in">${App.icon('gear')}</div><div class="grow"><div class="t">Thiết lập nhanh từng bước</div><div class="d">Kỳ kế hoạch, số dư tài khoản, lương, tiết kiệm – làm lại bất cứ lúc nào</div></div></div>
         ${item('setGeneral', 'Kỳ kế hoạch & tháng báo cáo', `Bắt đầu ${mLabel(m.months[0])}, ${m.months.length} tháng; tháng báo cáo ${S.general.reportMonth ? mLabel(S.general.reportMonth) : 'tự động (' + mLabel(m.reportMonth) + ')'}`)}
         ${item('setPit', 'Thuế thu nhập cá nhân từ tiền lương', `Giảm trừ bản thân ${money(pit.selfDeduction)}, người phụ thuộc ${money(pit.dependentDeduction)}, ${pit.brackets.length} bậc thuế`)}
         ${item('setIns', 'Bảo hiểm bắt buộc – phần mình đóng', `BHXH ${pct(S.ins.bhxh)}, BHYT ${pct(S.ins.bhyt)}, BHTN ${pct(S.ins.bhtn)}`)}
@@ -41,9 +43,8 @@
       <div class="section"><h2>4. Dữ liệu</h2><div class="list">
         ${item('backup', 'Sao lưu dữ liệu (JSON)', 'Tải toàn bộ dữ liệu của tài khoản này về máy')}
         ${item('restore', 'Khôi phục từ file sao lưu', 'Thay toàn bộ dữ liệu hiện tại bằng file JSON')}
-        ${item('demoAgain', 'Nạp dữ liệu mẫu từ file Excel', 'Thay dữ liệu hiện tại bằng số liệu mẫu')}
-        <div class="li" data-act="wipe"><div class="grow"><div class="t neg">Xóa toàn bộ dữ liệu</div><div class="d">Giữ tài khoản đăng nhập, xóa mọi bảng</div></div></div>
-      </div></div>
+        <div class="li" data-act="wipe"><div class="grow"><div class="t neg">Xóa toàn bộ dữ liệu</div><div class="d">Giữ tài khoản đăng nhập, xóa mọi bảng và thiết lập lại từ đầu</div></div></div>
+      </div></div></div>
     </div>`;
   };
 
@@ -220,7 +221,7 @@
       };
       inp.click();
     },
-    demoAgain: async () => { if (await App.confirm('Thay dữ liệu hiện tại bằng dữ liệu mẫu?', 'Nạp mẫu')) { await App.loadDemo(); App.toast('Đã nạp dữ liệu mẫu'); } },
+    openSetup: () => App.go('setup'),
     wipe: async () => {
       if (!(await App.confirm('Xóa toàn bộ dữ liệu của tài khoản này? Không thể hoàn tác.', 'Xóa hết'))) return;
       App.commit(Object.keys(window.Schema.TABLES).map((k) => ({ op: 'replace', table: k, rows: [] })));

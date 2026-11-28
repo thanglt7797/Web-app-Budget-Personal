@@ -49,8 +49,8 @@
       <div class="kpis" style="margin-top:6px">${kpi('Tổng thu', inc)}${kpi('Tổng chi', exp)}<div class="kpi wide"><div class="k">Thu – chi ${st === 'Thực tế' ? '(thực tế)' : st === 'Tháng này' ? '(thực tế + dự báo)' : '(dự báo)'}</div><div class="v ${sgnCls(net.t)}">${money(net.t)}</div><div class="s">Ngân sách ${money(net.b)}, chênh <span class="${sgnCls(net.t - net.b)}">${money(net.t - net.b)}</span></div></div></div>
       <div class="row between" style="margin-top:14px"><b style="font-size:15px">Chi tiết ${mLabel(mk)}</b><label class="switch" style="padding:0;gap:8px;font-size:13px;color:var(--ink-2)">Hiện cả mục 0<input type="checkbox" data-chg="budAll" ${showAll ? 'checked' : ''}></label></div>
       <div class="hint">Thanh xanh: đã chi/thu thực tế. Phần gạch: còn dự kiến trong tháng. Chạm hạng mục để sửa ngân sách hoặc dự báo.</div>
-      <div class="section" style="margin-top:10px"><h2>Thu</h2>${B.incomeGroups.map(groupBlock).join('')}</div>
-      <div class="section"><h2>Chi</h2>${B.expenseGroups.map(groupBlock).join('')}</div>`;
+      <div class="cols"><div class="section" style="margin-top:10px"><h2>Thu</h2>${B.incomeGroups.map(groupBlock).join('')}</div>
+      <div class="section" style="margin-top:10px"><h2>Chi</h2>${B.expenseGroups.map(groupBlock).join('')}</div></div>`;
   }
 
   function gridView(m) {

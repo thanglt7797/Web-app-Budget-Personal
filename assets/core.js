@@ -328,37 +328,58 @@
   };
 
   // ================================================================ khởi tạo dữ liệu
-  App.seedOps = (startMonth) => {
+  // Các tài khoản gợi ý cho tài khoản mới: [tên, nhóm tài sản, vai trò]
+  App.DEFAULT_ACCOUNTS = [
+    ['Tài khoản chi tiêu', 'Tiền & thanh toán', 'main'], ['Tài khoản nhận lương', 'Tiền & thanh toán', 'other'], ['Tiền mặt', 'Tiền & thanh toán', 'other'],
+    ['Ví điện tử', 'Tiết kiệm & tích lũy', 'other'], ['Tài khoản tiết kiệm', 'Tiết kiệm & tích lũy', 'savings'], ['Tài khoản vàng', 'Vàng', 'gold'],
+    ['Tài khoản chứng khoán', 'Cổ phiếu & quỹ', 'stock'], ['Tài khoản ngoại tệ (USD)', 'Ngoại tệ', 'fx'], ['Ví trả sau', 'Nợ thẻ & trả sau', 'paylater'], ['Thẻ tín dụng', 'Nợ thẻ & trả sau', 'card'],
+  ];
+  App.accountRow = (a, i) => ({ id: a.id || 'acc' + (i + 1), name: a.name, asset_class: a.asset_class, valuation: E.INVEST_CLASSES.includes(a.asset_class) ? 'Giá thị trường' : 'Số dư',
+    opening_balance: +a.opening_balance || 0, note: a.note || '', credit_limit: +a.credit_limit || 0, interest_rate: a.interest_rate !== undefined && a.interest_rate !== '' ? +a.interest_rate : (a.role === 'savings' ? 0.04 : 0),
+    sort: i + 1, role: a.role || 'other', bank_balance: '' });
+  App.incomeRows = (fromYear, toYear, inc) => {
+    const out = []; for (let y = fromYear; y <= toYear; y++) out.push({ id: String(y), year: y, gross_main: +inc.gross_main || 0, ins_pct: inc.ins_pct === '' || inc.ins_pct === undefined ? 1 : +inc.ins_pct,
+      gross_side: +inc.gross_side || 0, bonus_main_months: +inc.bonus_main_months || 0, bonus_side_months: +inc.bonus_side_months || 0, dependents: +inc.dependents || 0 });
+    return out;
+  };
+  App.budgetRows = (months, spend) => {
+    const out = [];
+    Object.keys(spend || {}).forEach((item) => { const v = +spend[item] || 0; months.forEach((mk) => out.push({ id: item + '|' + mk, item, month: mk, amount: v ? -Math.abs(v) : 0 })); });
+    return out;
+  };
+  /** Dữ liệu khởi tạo cho tài khoản mới. opts (tuỳ chọn) đến từ trình thiết lập nhanh. */
+  App.seedOps = (startMonth, opts) => {
+    opts = opts || {};
     const D = window.DEFAULTS;
+    const horizon = Math.min(36, Math.max(6, +opts.horizon || 16));
     const y0 = Number(startMonth.slice(0, 4));
     const cats = D.categories.map((c, i) => ({ id: 'cat' + (i + 1), group: c[0], item: c[1], class: c[2], direction: c[3], sort: i + 1, budget_rule: c[4], le_rule: c[5] }));
-    const acc = [
-      ['Tài khoản chi tiêu', 'Tiền & thanh toán', 'main'], ['Tài khoản nhận lương', 'Tiền & thanh toán', 'other'], ['Tiền mặt', 'Tiền & thanh toán', 'other'],
-      ['Ví điện tử', 'Tiết kiệm & tích lũy', 'other'], ['Tài khoản tiết kiệm', 'Tiết kiệm & tích lũy', 'savings'], ['Tài khoản vàng', 'Vàng', 'gold'],
-      ['Tài khoản chứng khoán', 'Cổ phiếu & quỹ', 'stock'], ['Tài khoản ngoại tệ (USD)', 'Ngoại tệ', 'fx'], ['Ví trả sau', 'Nợ thẻ & trả sau', 'paylater'], ['Thẻ tín dụng', 'Nợ thẻ & trả sau', 'card'],
-    ].map((a, i) => ({ id: 'acc' + (i + 1), name: a[0], asset_class: a[1], valuation: E.INVEST_CLASSES.includes(a[1]) ? 'Giá thị trường' : 'Số dư', opening_balance: 0, note: '', credit_limit: 0, interest_rate: a[2] === 'savings' ? 0.04 : 0, sort: i + 1, role: a[2], bank_balance: '' }));
-    const ip = []; for (let y = y0; y < y0 + 17; y++) ip.push({ id: String(y), year: y, gross_main: 0, ins_pct: 1, gross_side: 0, bonus_main_months: 0, bonus_side_months: 0, dependents: 0 });
-    const endYear = Number(E.mkAdd(startMonth, 15).slice(0, 4));
+    const accIn = opts.accounts || App.DEFAULT_ACCOUNTS.map(([name, asset_class, role]) => ({ name, asset_class, role }));
+    const acc = accIn.map((a, i) => App.accountRow(a, i));
+    const endYear = Number(E.mkAdd(startMonth, horizon - 1).slice(0, 4));
+    const ip = App.incomeRows(y0, Math.max(y0 + 16, endYear), opts.income || {});
     const lt = []; for (let y = endYear + 1; y <= endYear + 15; y++) lt.push({ id: String(y), year: y });
     const infl = D.inflation.map((r) => ({ id: String(r[0]), year: r[0], coef: r[1] }));
     const settings = [
-      { id: 'general', value: JSON.stringify({ startMonth, horizon: 16, reportMonth: '', viewFrom: startMonth, viewTo: E.mkAdd(startMonth, 15), balanceAsOf: '' }) },
-      { id: 'longTerm', value: JSON.stringify(Object.assign({}, E.DEFAULT_SETTINGS.longTerm, { target: 0, birthYear: 1995 })) },
+      { id: 'general', value: JSON.stringify({ startMonth, horizon, reportMonth: '', viewFrom: startMonth, viewTo: E.mkAdd(startMonth, horizon - 1), balanceAsOf: '' }) },
+      { id: 'longTerm', value: JSON.stringify(Object.assign({}, E.DEFAULT_SETTINGS.longTerm, { target: 0, birthYear: +opts.birthYear || 1995 })) },
     ];
-    return [
+    if (opts.saving) settings.push({ id: 'saving', value: JSON.stringify(Object.assign({}, E.DEFAULT_SETTINGS.saving, opts.saving)) });
+    if (opts.payroll) settings.push({ id: 'payroll', value: JSON.stringify(Object.assign({}, E.DEFAULT_SETTINGS.payroll, opts.payroll)) });
+    const ins = [];
+    const has = (cls) => acc.some((a) => a.asset_class === cls);
+    const accOf = (cls) => (acc.find((a) => a.asset_class === cls) || {}).name || '';
+    if (opts.trackUsd !== false && has('Ngoại tệ')) ins.push({ id: 'USD', code: 'USD', name: 'Đô la Mỹ (giá chợ đen)', asset_class: 'Ngoại tệ', account: accOf('Ngoại tệ'), unit: 'USD', kind: 'fx', auto_price: 1 });
+    if (opts.trackGold !== false && has('Vàng')) ins.push({ id: 'SJC', code: 'SJC', name: 'Vàng miếng SJC', asset_class: 'Vàng', account: accOf('Vàng'), unit: 'chỉ', kind: 'gold', auto_price: 1 });
+    const months = []; for (let i = 0; i < horizon; i++) months.push(E.mkAdd(startMonth, i));
+    const ops = [
       { op: 'replace', table: 'Categories', rows: cats }, { op: 'replace', table: 'Accounts', rows: acc }, { op: 'replace', table: 'IncomePlan', rows: ip },
       { op: 'replace', table: 'LongTerm', rows: lt }, { op: 'replace', table: 'InflationCoef', rows: infl }, { op: 'replace', table: 'Settings', rows: settings },
-      { op: 'replace', table: 'Instruments', rows: [
-        { id: 'USD', code: 'USD', name: 'Đô la Mỹ (giá chợ đen)', asset_class: 'Ngoại tệ', account: 'Tài khoản ngoại tệ (USD)', unit: 'USD', kind: 'fx', auto_price: 1 },
-        { id: 'SJC', code: 'SJC', name: 'Vàng miếng SJC', asset_class: 'Vàng', account: 'Tài khoản vàng', unit: 'chỉ', kind: 'gold', auto_price: 1 },
-      ] },
+      { op: 'replace', table: 'Instruments', rows: ins },
     ];
-  };
-  App.loadDemo = async () => {
-    const r = await fetch('assets/demo-data.json');
-    const d = await r.json();
-    const ops = Object.keys(window.Schema.TABLES).map((t) => ({ op: 'replace', table: t, rows: d[t] || [] }));
-    App.commit(ops);
+    const bud = App.budgetRows(months, opts.spend).filter((r) => r.amount);
+    if (bud.length) ops.push({ op: 'replace', table: 'Budget', rows: bud });
+    return ops;
   };
 
   // ================================================================ router & render
@@ -366,6 +387,16 @@
   App.go = (r) => { location.hash = '#/' + r; };
   const TABS = [['overview', 'Tổng quan', 'home'], ['tx', 'Giao dịch', 'list'], ['add', '', 'plus'], ['budget', 'Ngân sách', 'target'], ['more', 'Thêm', 'grid']];
   const MORE_ROUTES = ['more', 'cashflow', 'plan', 'assets', 'settings'];
+  const SIDE = [['overview', 'Tổng quan', 'home'], ['tx', 'Giao dịch', 'list'], ['budget', 'Ngân sách', 'target'], ['cashflow', 'Dòng tiền', 'flow'],
+    ['plan', 'Kế hoạch', 'plan'], ['assets', 'Tài sản & nợ', 'wallet']];
+  App.sidenav = (r) => {
+    const s = App.state.session || {}; const u = s.user || {};
+    const a = ([k, l, ic]) => `<a href="#/${k}" class="${r === k ? 'on' : ''}">${App.icon(ic)}<span>${l}</span></a>`;
+    return `<aside class="sidenav" aria-label="Điều hướng"><div class="sb-brand">${App.logo}<b>Kế hoạch<br>tài chính</b></div>
+      <button class="btn pri sb-add" data-act="newTx">${App.icon('plus')}Thêm giao dịch</button>
+      <nav>${SIDE.map(a).join('')}<div class="sb-label">Cài đặt</div>${a(['settings', 'Thiết lập', 'gear'])}${a(['more', 'Tài khoản & bảo mật', 'user'])}</nav>
+      <div class="sb-foot"><div class="who"><b>${esc(u.name || '')}</b><span>${esc(u.email || '')}</span></div><span class="sync" data-act="retrySync" role="button" aria-label="Trạng thái lưu"></span></div></aside>`;
+  };
   App.tabbar = (r) => `<div class="tabbar"><nav>${TABS.map(([k, l, ic]) => k === 'add'
     ? `<a href="#" class="add" data-act="newTx" aria-label="Thêm giao dịch">${App.icon(ic)}</a>`
     : `<a href="#/${k}" class="${r === k || (k === 'more' && MORE_ROUTES.includes(r)) ? 'on' : ''}">${App.icon(ic)}<span>${l}</span></a>`).join('')}</nav></div>`;
@@ -384,13 +415,13 @@
       root.innerHTML = `<div class="auth"><div class="err-box">${esc(s.loadErr || 'Không tải được dữ liệu')}</div><div class="btns"><button class="btn pri" data-act="reload">Thử lại</button><button class="btn" data-act="logout">Đăng xuất</button></div></div>`;
       return;
     }
-    if (!App.rows('Categories').length) { root.innerHTML = App.views.onboarding(); return; }
+    if (!App.rows('Categories').length || App.route() === 'setup') { root.innerHTML = App.views.setup(); App.bindSetup && App.bindSetup(root); return; }
     const r = App.route();
     const view = App.views[r] || App.views.overview;
     const y = window.scrollY;
     let html;
     try { html = view(s.model); } catch (e) { console.error(e); html = App.topbar('Có lỗi') + `<div class="page"><div class="err-box">Lỗi hiển thị: ${esc(e.message)}</div></div>`; }
-    root.innerHTML = html + App.tabbar(r);
+    root.innerHTML = App.sidenav(r) + '<main class="main">' + html + '</main>' + App.tabbar(r);
     if (App._lastRoute === r) window.scrollTo(0, y); else window.scrollTo(0, 0);
     App._lastRoute = r;
     App.paintSync();
@@ -420,5 +451,6 @@
     cycleUnit: () => { const order = [1e6, 1e3, 1]; App.ui.unit = order[(order.indexOf(App.ui.unit) + 1) % 3]; App.saveUI(); App.render(); },
   });
   window.addEventListener('hashchange', () => { App.closeSheet(true); App.render(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.querySelector('.sheet')) App.closeSheet(); });
   window.addEventListener('online', () => App.flush());
 })();

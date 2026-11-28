@@ -266,3 +266,118 @@ details.fold > summary::-webkit-details-marker { display: none; }
 details.fold > summary::after { content: "＋"; float: right; color: var(--ink-3); }
 details.fold[open] > summary::after { content: "－"; }
 @media (min-width: 640px) { .kpis { grid-template-columns: repeat(3, 1fr); } .kpi.wide { grid-column: span 3; } }
+
+/* =================================================================== điều hướng bên (máy tính, iPad ngang) */
+.sidenav { display: none; }
+.main { min-width: 0; }
+.cols { display: grid; grid-template-columns: 1fr; gap: 0 18px; align-items: start; }
+.cols > .section { min-width: 0; }
+
+/* =================================================================== trình thiết lập */
+.wizard { max-width: 640px; margin: 0 auto; padding: calc(18px + env(safe-area-inset-top, 0px)) 18px calc(28px + var(--safe-b)); }
+.wizard .brand { display: flex; align-items: center; gap: 12px; margin: 6px 0 18px; }
+.wizard .brand svg { width: 40px; height: 40px; flex: none; }
+.wizard .brand b { display: block; font-size: 17px; }
+.wizard .brand span { font-size: 12.5px; color: var(--ink-3); }
+.wz-steps { display: flex; gap: 6px; margin: 0 0 18px; }
+.wz-steps i { flex: 1; height: 5px; border-radius: 3px; background: var(--line); }
+.wz-steps i.done { background: var(--green); }
+.wz-steps i.on { background: var(--ink); }
+.wizard h2 { font-size: 24px; margin: 0 0 4px; letter-spacing: -0.02em; }
+.wizard .lead { color: var(--ink-2); margin: 0 0 14px; }
+.wz-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 4px 14px 14px; margin-top: 12px; }
+.wz-card > h4 { margin: 12px 0 0; font-size: 14px; }
+.wz-acc { display: grid; grid-template-columns: auto 1fr minmax(120px, 42%); gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.wz-acc:first-of-type { border-top: 0; }
+.wz-acc input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--green); }
+.wz-acc .n { min-width: 0; }
+.wz-acc .n b { display: block; font-size: 14.5px; }
+.wz-acc .n span { font-size: 12px; color: var(--ink-3); }
+.wz-acc .input { min-height: 40px; padding: 8px 10px; text-align: right; font-variant-numeric: tabular-nums; }
+.wz-acc.off .n, .wz-acc.off .input { opacity: .45; }
+.wz-nav { display: flex; gap: 8px; margin-top: 20px; position: sticky; bottom: 0; padding: 12px 0 calc(4px + var(--safe-b)); background: linear-gradient(transparent, var(--paper) 30%); }
+.wz-nav .btn { flex: 1; }
+.wz-nav .btn.pri { flex: 2; }
+.wz-skip { display: block; margin: 14px auto 0; background: none; border: 0; color: var(--ink-3); font-size: 13.5px; text-decoration: underline; cursor: pointer; }
+.wz-sum { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; font-size: 14px; }
+.wz-sum .k { color: var(--ink-2); }
+.wz-sum .v { text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
+.choice { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-top: 8px; }
+.choice label { border: 1px solid var(--line); background: var(--surface); border-radius: var(--r-md); padding: 10px 12px; cursor: pointer; font-weight: 600; font-size: 14px; display: flex; gap: 8px; align-items: center; }
+.choice input { accent-color: var(--ink); }
+.choice label:has(input:checked) { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+
+/* =================================================================== thiết bị trỏ chuột */
+@media (hover: hover) and (pointer: fine) {
+  .li:not(.static):hover, .bud-item:not(.grp):hover { background: var(--surface-2); }
+  .btn:hover:not(:disabled) { filter: brightness(1.06); }
+  .chip:hover, .quick button:hover, .ribbon button:hover { border-color: var(--ink-3); }
+  table.t tr.tap:hover td, table.t td.edit:hover { background: var(--surface-2); }
+  .menu-grid a:hover, .kpi.tap:hover { border-color: var(--ink-3); }
+}
+
+/* =================================================================== máy tính bảng (dọc) */
+@media (min-width: 768px) {
+  #app { max-width: 980px; }
+  .topbar { padding: calc(14px + env(safe-area-inset-top, 0px)) 24px 12px; }
+  .topbar h1 { font-size: 23px; }
+  .page { padding: 4px 24px 0; }
+  .kpis { grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .kpi { padding: 13px 14px; }
+  .kpi .v { font-size: 21px; }
+  .kpi.wide { grid-column: auto; }
+  .menu-grid { grid-template-columns: repeat(4, 1fr); }
+  .cols.two-md { grid-template-columns: 1fr 1fr; }
+  /* bảng nhập liệu: hộp thoại giữa màn hình thay cho trượt từ dưới lên */
+  .sheet { left: 50%; right: auto; top: 50%; bottom: auto; width: min(620px, calc(100vw - 48px)); max-height: min(86vh, 900px); border-radius: 22px;
+    transform: translate(-50%, -46%) scale(.98); opacity: 0; transition: transform .2s cubic-bezier(.2,.8,.2,1), opacity .16s; padding: 10px 22px 22px; box-shadow: 0 24px 60px rgba(10,18,30,.28); }
+  .sheet.show { transform: translate(-50%, -50%); opacity: 1; }
+  .sheet .grab { display: none; }
+  .auth { min-height: 0; margin: max(6vh, 40px) auto 40px; max-width: 460px; background: var(--surface); border: 1px solid var(--line); border-radius: 26px;
+    padding: 34px 36px 28px; box-shadow: 0 18px 50px rgba(21,35,63,.08); }
+  .auth .input { background: var(--surface-2); }
+  .auth .input:focus { background: var(--surface); }
+  .wizard { padding-top: 40px; }
+}
+
+/* =================================================================== máy tính xách tay, iPad ngang */
+@media (min-width: 1024px) {
+  :root { --side-w: 252px; }
+  #app { max-width: none; padding-bottom: 48px; }
+  .tabbar { display: none; }
+  .sidenav { display: flex; flex-direction: column; position: fixed; top: 0; bottom: 0; left: 0; width: var(--side-w); z-index: 25; background: var(--surface); border-right: 1px solid var(--line); padding: 20px 14px 16px; overflow-y: auto; }
+  .sidenav .sb-brand { display: flex; align-items: center; gap: 10px; padding: 0 8px 18px; }
+  .sidenav .sb-brand svg { width: 36px; height: 36px; flex: none; }
+  .sidenav .sb-brand b { font-size: 15.5px; letter-spacing: -0.01em; line-height: 1.2; }
+  .sidenav .sb-add { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 4px 16px; }
+  .sidenav .sb-add svg { width: 18px; height: 18px; }
+  .sidenav nav { display: flex; flex-direction: column; gap: 2px; }
+  .sidenav nav a { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 11px; color: var(--ink-2); text-decoration: none; font-weight: 600; font-size: 14.5px; }
+  .sidenav nav a svg { width: 20px; height: 20px; flex: none; }
+  .sidenav nav a:hover { background: var(--surface-2); color: var(--ink); }
+  .sidenav nav a.on { background: var(--ink); color: var(--paper); }
+  .sidenav nav a.on svg { color: var(--brass); }
+  .sidenav .sb-label { font-size: 11.5px; font-weight: 700; color: var(--ink-3); padding: 16px 12px 6px; }
+  .sidenav .sb-foot { margin-top: auto; padding: 14px 8px 0; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 10px; }
+  .sidenav .sb-foot .who { flex: 1; min-width: 0; }
+  .sidenav .sb-foot .who b { display: block; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sidenav .sb-foot .who span { display: block; font-size: 12px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .main { margin-left: var(--side-w); }
+  .main > .topbar, .main > .page { max-width: 1200px; margin-left: auto; margin-right: auto; }
+  .main > .topbar { padding: 22px 32px 14px; background: color-mix(in srgb, var(--paper) 94%, transparent); }
+  .main > .topbar h1 { font-size: 26px; }
+  .main > .topbar [data-act="back"] { display: none; }
+  .main > .page { padding: 0 32px; }
+  .page.narrow, .main:has(> .page.narrow) > .topbar { max-width: 960px !important; }
+  .main .card > .chart { max-height: 320px; }
+  .cols { grid-template-columns: 1fr 1fr; gap: 0 22px; }
+  .dash-top { display: grid; grid-template-columns: minmax(280px, 0.8fr) 2fr; gap: 22px; align-items: center; }
+  .dash-top .kpis { margin-top: 0; }
+  .hero .big { font-size: 46px; }
+  .toast { bottom: 28px; left: calc(50% + var(--side-w) / 2); }
+  .section > h2 { font-size: 17px; }
+  .menu-grid { grid-template-columns: repeat(4, 1fr); }
+  .tbl-wrap { max-height: none; }
+  table.t { font-size: 13.5px; }
+}
+@media (min-width: 1440px) { .main > .topbar, .main > .page { max-width: 1320px; } }
