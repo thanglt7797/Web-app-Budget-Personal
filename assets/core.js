@@ -67,6 +67,7 @@
     x: '<path d="M6 6l12 12M18 6L6 18"/>',
     filter: '<path d="M3 5h18l-7 8v6l-4 2v-8z"/>',
     download: '<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>',
+    upload: '<path d="M12 16V4M7 9l5-5 5 5M4 21h16"/>',
     card: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>',
     people: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 4a3.5 3.5 0 0 1 0 7M22 20a7 7 0 0 0-5-6.7"/>',
     coin: '<circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .9-3 2s1.2 1.7 3 2 3 .9 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2M12 16v2"/>',
@@ -281,13 +282,13 @@
         const bad = App.state.queue.shift(); App.state.failCount = 0; persist();
         App.toast('Máy chủ từ chối 1 thay đổi (' + (bad && bad.table) + '): ' + e.message + '. Đã bỏ qua và tải lại dữ liệu.', true);
         App.loadData();
-      } else App.toast('Chưa lưu được lên Google Sheet: ' + e.message + '. Chạm chấm đỏ để thử lại.', true);
+      } else App.toast('Chưa lưu được dữ liệu: ' + e.message + '. Chạm chấm đỏ để thử lại.', true);
     } finally { flushing = false; }
   };
   App.paintSync = () => {
     document.querySelectorAll('.sync').forEach((d) => {
       d.classList.toggle('busy', !!App.state.syncing); d.classList.toggle('err', !App.state.syncing && !!App.state.syncErr);
-      d.title = App.state.syncing ? 'Đang lưu…' : App.state.syncErr ? 'Lỗi đồng bộ – chạm để thử lại' : App.state.queue.length ? 'Đang chờ lưu' : 'Đã lưu lên Google Sheet';
+      d.title = App.state.syncing ? 'Đang lưu…' : App.state.syncErr ? 'Lỗi đồng bộ – chạm để thử lại' : App.state.queue.length ? 'Đang chờ lưu' : 'Đã lưu';
     });
   };
 
@@ -446,7 +447,7 @@
     const s = App.state;
     if (!s.session) { root.innerHTML = App.views.auth(); App.bindAuth && App.bindAuth(root); return; }
     if (s.session.mustChange) { root.innerHTML = App.views.mustChange(); App.bindMustChange(root); return; }
-    if (s.loading && !s.tables) { root.innerHTML = `<div class="loading"><div><div class="spinner"></div>Đang tải dữ liệu từ Google Sheet…</div></div>`; return; }
+    if (s.loading && !s.tables) { root.innerHTML = `<div class="loading"><div><div class="spinner"></div>Đang tải dữ liệu…</div></div>`; return; }
     if (!s.tables) {
       root.innerHTML = `<div class="auth"><div class="err-box">${esc(s.loadErr || 'Không tải được dữ liệu')}</div><div class="btns"><button class="btn pri" data-act="reload">Thử lại</button><button class="btn" data-act="logout">Đăng xuất</button></div></div>`;
       return;
@@ -484,7 +485,7 @@
     back: () => history.back(),
     reload: () => App.loadData(),
     logout: async () => { if (await App.confirm('Đăng xuất khỏi tài khoản này?', 'Đăng xuất')) App.logout(); },
-    retrySync: () => { if (App.state.queue.length) App.flush(); else App.toast(App.state.syncErr ? 'Đã hết lỗi' : 'Dữ liệu đã lưu lên ' + (API.getConn().mode === 'local' ? 'trình duyệt này' : 'Google Sheet')); },
+    retrySync: () => { if (App.state.queue.length) App.flush(); else App.toast(App.state.syncErr ? 'Đã hết lỗi' : 'Dữ liệu đã được lưu'); },
     yearPrev: () => App.setYear(App.viewYear() - 1),
     fcMethod: () => {
       const F = App.state.model.settings.forecast || {};

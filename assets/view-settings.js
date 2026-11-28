@@ -8,6 +8,9 @@
     const it = (r, ic, t, d) => `<a href="#/${r}">${App.icon(ic)}<b>${t}</b><span>${d}</span></a>`;
     return App.topbar('Thêm') + `<div class="page narrow">
       <div class="menu-grid">${it('cashflow', 'flow', 'Dòng tiền', 'Thực tế và dự báo theo năm')}${it('plan', 'plan', 'Kế hoạch', 'Lương, thuế, BHXH, mục tiêu')}${it('assets', 'wallet', 'Tài sản & nợ', 'Thẻ, trả góp, công nợ, đầu tư')}${it('settings', 'gear', 'Thiết lập', 'Tài khoản, danh mục, giả định')}</div>
+      <div class="section"><h2>Dữ liệu</h2><div class="list">
+        <div class="li" data-act="txImport"><div class="ico in">${App.icon('upload')}</div><div class="grow"><div class="t">Nhập giao dịch từ Excel</div><div class="d">Tải template, điền giao dịch rồi tải lên để thêm hàng loạt</div></div></div>
+      </div></div>
       <div class="section"><h2>Tài khoản đăng nhập</h2><div class="list">
         <div class="li static"><div class="ico">${App.icon('user')}</div><div class="grow"><div class="t">${esc(s.user.name || '')}</div><div class="d">${esc(s.user.email || '')}</div></div></div>
         <div class="li" data-act="changePw"><div class="grow t">Đổi mật khẩu</div></div>
@@ -241,7 +244,7 @@
       } }),
     deleteAccount: () => App.formSheet({ title: 'Xóa tài khoản', saveLabel: 'Xóa vĩnh viễn',
       fields: [{ k: 'pw', label: 'Nhập mật khẩu để xác nhận', type: 'password' }],
-      extra: '<div class="err-box" style="margin-top:8px">Tài khoản và toàn bộ dữ liệu sẽ bị xóa khỏi Google Sheet, không thể khôi phục. Nên xuất bản sao lưu trước.</div>',
+      extra: '<div class="err-box" style="margin-top:8px">Tài khoản và toàn bộ dữ liệu sẽ bị xóa vĩnh viễn khỏi hệ thống, không thể khôi phục. Nên xuất bản sao lưu trước.</div>',
       onSave: async (d, form) => {
         try { await API.call('deleteAccount', { password: d.pw }); const uidk = 'mbp_cache_' + App.state.session.user.user_id; try { localStorage.removeItem(uidk); localStorage.removeItem(uidk + '_q'); } catch (x) { /* bỏ qua */ } App.state.queue = []; API.setSession(null); App.toast('Đã xóa tài khoản'); App.logout(true); }
         catch (e) { const eb = form.querySelector('.err-box.hidden') || form.querySelector('.err-box'); eb.textContent = e.message; eb.classList.remove('hidden'); return false; }

@@ -23,7 +23,7 @@
 
   // ------------------------------------------------------------ Remote
   const MSG = {
-    NO_GAS_URL: 'Máy chủ chưa được kết nối Google Sheet. Vui lòng thử lại sau.',
+    NO_GAS_URL: 'Máy chủ dữ liệu chưa sẵn sàng. Vui lòng thử lại sau.',
     BAD_GAS_URL: 'Máy chủ cấu hình chưa đúng. Vui lòng thử lại sau.',
     GAS_HTML: 'Máy chủ dữ liệu chưa sẵn sàng. Vui lòng thử lại sau.',
     PROXY_ERROR: 'Không kết nối được máy chủ dữ liệu. Vui lòng thử lại.',

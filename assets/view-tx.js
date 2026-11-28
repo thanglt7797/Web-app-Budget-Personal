@@ -42,7 +42,7 @@
     if (day) html += '</div>';
     const accs = m.accounts.map((a) => a.name);
     const chip = (k, v, l) => `<button class="chip ${(f[k] || '') === v ? 'on' : ''}" data-act="txFilt" data-k="${k}" data-v="${esc(v)}">${esc(l)}</button>`;
-    return App.topbar('Nhật ký giao dịch', `${m.transactions.length} giao dịch`, { right: `<button class="icon-btn" data-act="txExport" aria-label="Xuất CSV">${App.icon('download')}</button>` }) + `<div class="page narrow">
+    return App.topbar('Nhật ký giao dịch', `${m.transactions.length} giao dịch`, { right: `<button class="btn sm imp-btn" data-act="txImport" title="Nhập giao dịch từ Excel">${App.icon('upload')}<span>Nhập từ Excel</span></button><button class="icon-btn" data-act="txExport" aria-label="Xuất CSV" title="Xuất CSV">${App.icon('download')}</button>` }) + `<div class="page narrow">
       <div class="searchbar"><input class="input" type="search" placeholder="Tìm nội dung, hạng mục, người, số tiền…" value="${esc(f.q || '')}" data-chg="txSearch" id="txq"></div>
       <div class="chips" style="margin-top:10px">${chip('month', '', 'Mọi tháng')}${months.map((mk) => chip('month', mk, mLabel(mk))).join('')}</div>
       <div class="chips" style="margin-top:8px">${chip('dir', '', 'Thu & chi')}${chip('dir', 'Cash Out', 'Chi')}${chip('dir', 'Cash In', 'Thu')}
