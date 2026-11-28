@@ -31,7 +31,7 @@
       const y1 = Math.min(y(r.net), mid), h1 = Math.abs(y(r.net) - mid);
       s += `<rect x="${x + bw * 0.18}" y="${Math.min(y(r.netBudget), mid)}" width="${bw * 0.64}" height="${Math.max(1, Math.abs(y(r.netBudget) - mid))}" fill="none" stroke="var(--ink-3)" stroke-dasharray="3 2" rx="2"/>`;
       s += `<rect x="${x + bw * 0.28}" y="${y1}" width="${bw * 0.44}" height="${Math.max(1, h1)}" fill="${fill}" opacity="${st === 'Dự báo' ? 0.45 : 0.9}" rx="2"/>`;
-      s += `<text x="${x + bw / 2}" y="${H - 9}" text-anchor="middle">${mShort(r.mk)}</text>`;
+      s += `<text x="${x + bw / 2}" y="${H - 9}" text-anchor="middle">${mShort(r.mk)}<tspan class="yr">/${r.mk.slice(2, 4)}</tspan></text>`;
     });
     const path = (k) => rows.map((r, i) => `${i ? 'L' : 'M'}${(padL + i * bw + bw / 2).toFixed(1)},${cy(r[k]).toFixed(1)}`).join('');
     s += `<path d="${path('cashBudget')}" fill="none" stroke="var(--ink-3)" stroke-width="1.5" stroke-dasharray="4 3"/>`;
@@ -41,7 +41,9 @@
   };
 
   App.views.overview = (m) => {
-    const o = m.overview; const k = o.kpi; const A = m.assets;
+    const o = m.overview;
+    // chỉ số hiện tại (tiền, số dư, tài sản) luôn theo tháng báo cáo; bảng tháng, biểu đồ, chi tiết theo năm đang xem
+    const N = App.state.modelNow || m; const k = N.overview.kpi; const A = N.assets; const NO = N.overview;
     const sub = `Báo cáo ${mLabel(m.reportMonth)}${m.maxDate ? ', dữ liệu đến ' + dLabel(m.maxDate).slice(0, 5) : ''}`;
     const evalBadge = (t) => `<span class="ok-badge ${t === 'Tốt hơn' ? 'ok' : t === 'Kém hơn' ? 'bad' : 'mid'}">${t}</span>`;
     // 1. bảng tháng
@@ -61,15 +63,15 @@
     const monthOpts = m.months.map((mk) => [mk, mLabel(mk)]);
     const sel = (id, val) => `<select class="input" data-chg="ovRange" data-k="${id}" style="min-height:38px;padding:6px 30px 6px 10px;font-size:14px">${monthOpts.map(([v, l]) => `<option value="${v}" ${v === val ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
     // số dư
-    const B = o.balances;
+    const B = NO.balances;
     const balLi = (r) => `<div class="li" data-act="reconcile" data-acc="${esc(r.name)}"><div class="grow"><div class="t">${esc(r.name)}</div><div class="d">${esc(r.type)}${r.last ? ', GD gần nhất ' + dLabel(r.last) : ''}</div></div>
       <div class="amt">${money(r.current)}<small><span class="ok-badge ${r.state === 'Khớp' ? 'ok' : r.state === 'Lệch' ? 'bad' : 'mid'}">${r.state}${r.state === 'Lệch' ? ' ' + money(r.diff) : ''}</span></small></div></div>`;
-    const nwRows = E.ASSET_CLASSES.map((c) => `<div class="k">${esc(c === 'Phải thu cá nhân' ? 'Phải thu cá nhân (người khác nợ mình)' : c)}</div><div class="v ${o.nw[c] < 0 ? 'neg' : ''}">${money(o.nw[c])}</div>`).join('');
+    const nwRows = E.ASSET_CLASSES.map((c) => `<div class="k">${esc(c === 'Phải thu cá nhân' ? 'Phải thu cá nhân (người khác nợ mình)' : c)}</div><div class="v ${NO.nw[c] < 0 ? 'neg' : ''}">${money(NO.nw[c])}</div>`).join('');
     const recOpen = A.receivables.filter((r) => r.balance !== 0);
     const br = o.bridge;
     const usd = A.inv.market.USD;
 
-    return App.topbar('Tổng quan', esc(sub), { unit: true }) + `<div class="page">
+    return App.topbar('Tổng quan', esc(sub), { unit: true, year: true }) + `<div class="page">
       <div class="dash-top"><div class="hero"><div class="label">Tiền hiện có</div>
         <div class="big">${money(k.cashNow)}<span class="cur">đ</span></div>
         <div class="delta ${sgnCls(k.cashChange)}">So với đầu tháng: ${k.cashChange >= 0 ? '+' : ''}${compact(k.cashChange)}</div></div>
@@ -79,10 +81,11 @@
         <div class="kpi"><div class="k">Lũy kế so với ngân sách</div><div class="v ${sgnCls(k.ytdDiff)}">${k.ytdDiff >= 0 ? '+' : ''}${compact(k.ytdDiff)}</div><div class="s">Thực tế ${compact(k.ytdActual)}, NS ${compact(k.ytdBudget)}</div></div>
         <div class="kpi tap" data-act="goAssets" data-tab="card"><div class="k">Hạn mức thẻ còn dùng</div><div class="v">${compact(k.cardAvailable)}</div><div class="s">${pct(k.cardPct, 0)} hạn mức, kỳ này cần trả ${compact(k.cardPayable)}</div></div>
         <div class="kpi tap" data-act="goAssets" data-tab="debt"><div class="k">Người khác còn nợ mình</div><div class="v">${compact(k.receivable)}</div><div class="s">${A.openCount} người chưa tất toán</div></div>
-        <div class="kpi"><div class="k">Tài sản ròng</div><div class="v ${sgnCls(o.netWorth)}">${compact(o.netWorth)}</div><div class="s">Tiền, tiết kiệm, đầu tư, công nợ, trừ nợ thẻ</div></div>
+        <div class="kpi"><div class="k">Tài sản ròng</div><div class="v ${sgnCls(NO.netWorth)}">${compact(NO.netWorth)}</div><div class="s">Tiền, tiết kiệm, đầu tư, công nợ, trừ nợ thẻ</div></div>
       </div></div>
 
-      <section class="section"><h2>Dòng tiền từng tháng <small>dự báo so với ngân sách</small></h2>
+      <section class="section"><h2>Dòng tiền từng tháng <small>năm ${App.viewYear()}, dự báo so với ngân sách</small></h2>
+        ${App.fcNote(m)}
         <div class="card">${App.monthChart(mt)}</div>
         <div class="tbl-wrap" style="margin-top:10px"><table class="t"><thead>${mtHead}</thead><tbody>${statusRow}
           ${mtRow('Tổng thu', 'income')}${mtRow('Tổng chi', 'expense')}${mtRow('Thu – chi (dự báo)', 'net', 'total')}${mtRow('Thu – chi (ngân sách)', 'netBudget')}${mtRow('Chênh lệch thu – chi', 'netDiff')}
@@ -115,7 +118,7 @@
       </section></div>
 
       <section class="section"><h2>Tài sản, thẻ tín dụng và công nợ</h2>
-        <div class="card"><div class="kv">${nwRows}<div class="sep"></div><div class="k"><b>Tài sản ròng</b></div><div class="v">${money(o.netWorth)}</div></div></div>
+        <div class="card"><div class="kv">${nwRows}<div class="sep"></div><div class="k"><b>Tài sản ròng</b></div><div class="v">${money(NO.netWorth)}</div></div></div>
         ${usd ? `<div class="card flat"><div class="li" data-act="goAssets" data-tab="invest"><div class="ico in">$</div><div class="grow"><div class="t">USD chợ đen</div><div class="d">${dLabel(String(usd.date).slice(0, 10))}${usd.source ? ', ' + esc(usd.source) : ''}</div></div><div class="amt">${money(usd.buy)}<small>Mua vào / bán ra ${money(usd.sell)}</small></div></div></div>` : ''}
         <div class="card"><div class="row between"><b>Thẻ tín dụng</b><button class="btn sm" data-act="goAssets" data-tab="card">Chi tiết</button></div>
           <div class="kv" style="margin-top:8px"><div class="k">Tổng hạn mức</div><div class="v">${money(A.card.totalLimit)}</div><div class="k">Đang trả góp</div><div class="v">${money(A.card.instRemaining)}</div>

@@ -8,7 +8,7 @@
     const tab = App.ui.planTab || 'salary';
     const seg = `<div class="chips" style="margin-bottom:12px">${TABS.map(([k, l]) => `<button class="chip ${tab === k ? 'on' : ''}" data-act="planTab" data-v="${k}">${l}</button>`).join('')}</div>`;
     const body = { salary, road, annual, bhxh, long }[tab](m);
-    return App.topbar('Kế hoạch', 'Lương, thuế, BHXH, mục tiêu', { unit: tab !== 'bhxh', back: true }) + `<div class="page">${seg}${body}</div>`;
+    return App.topbar('Kế hoạch', 'Lương, thuế, BHXH, mục tiêu', { unit: tab !== 'bhxh', back: true, year: true }) + `<div class="page">${seg}${body}</div>`;
   };
 
   const tbl = (head, rows) => `<div class="tbl-wrap"><table class="t"><thead>${head}</thead><tbody>${rows}</tbody></table></div>`;
@@ -54,7 +54,7 @@
         + line('Được hoàn (+) / phải nộp thêm (−)', (y) => `<span class="${sgnCls(P.annual[y].refund)}">${unitFmt(P.annual[y].refund)}</span>`, 'total') + line('Thuế suất hiệu dụng', (y) => pct(P.annual[y].effRate, 2)) + line('Tiền hoàn thuế đưa vào dòng tiền (nhận năm sau)', a('toCash'))
         + sec('Bình quân mỗi tháng (dùng cho Mục tiêu dài hạn)') + line('Bảo hiểm bắt buộc mỗi tháng', v('insM')) + line('Thu nhập tính thuế mỗi tháng – lương', v('tiM')) + line('Thu nhập tính thuế – tháng có thưởng', v('tiMB')) + line('Thuế khấu trừ mỗi tháng – lương', v('taxM')) + line('Thuế khấu trừ – tháng có thưởng', v('taxMB'))
         + line('Lương việc chính (net)', v('netMain')) + line('Lương việc phụ (net)', v('netSide')) + line('Thưởng việc chính (net, /12)', v('netBonusMain')) + line('Thưởng việc phụ (net, /12)', v('netBonusSide')) + line('Hoàn thuế nhận trong năm (/12)', v('refund')) + line('Tổng thực nhận bình quân mỗi tháng', v('total'), 'total'))}</div>
-      <div class="hint">Năm nằm trong 16 tháng kế hoạch lấy theo bảng tháng; các năm sau ước tính theo lộ trình. Cách lấy số hoàn thuế năm đầu: ${esc(m.settings.pit.refundMethod)} (đổi trong Thiết lập → Thuế TNCN).</div>`;
+      <div class="hint">Năm tài chính đang xem lấy theo bảng tháng; các năm sau ước tính theo lộ trình. Cách lấy số hoàn thuế năm đầu: ${esc(m.settings.pit.refundMethod)} (đổi trong Thiết lập → Thuế TNCN).</div>`;
   }
 
   function bhxh(m) {

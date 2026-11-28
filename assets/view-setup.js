@@ -4,7 +4,7 @@
   const { esc, money, parseMoney, parseNum, mLabel } = App;
 
   const STEPS = [
-    { key: 'period', title: 'Kỳ kế hoạch', lead: 'Chọn tháng bắt đầu và độ dài kế hoạch. Mọi báo cáo, ngân sách và dự báo đều theo kỳ này.' },
+    { key: 'period', title: 'Bắt đầu', lead: 'App theo dõi theo năm tài chính, từ tháng 1 đến tháng 12. Chọn tháng bạn bắt đầu ghi chép: số dư tài khoản ở bước sau tính tại đầu tháng này.' },
     { key: 'accounts', title: 'Tài khoản và số dư', lead: 'Chọn những nơi bạn đang giữ tiền và nhập số dư hiện tại. Bỏ chọn những gì bạn không dùng.' },
     { key: 'income', title: 'Thu nhập', lead: 'Dùng để tự tính ngân sách lương, thuế thu nhập cá nhân và bảo hiểm. Để trống nếu chưa muốn nhập.' },
     { key: 'spend', title: 'Chi tiêu mỗi tháng', lead: 'Ước tính các khoản chi chính. Đây là ngân sách khởi đầu, bạn chỉnh từng tháng sau trong Ngân sách.' },
@@ -15,6 +15,8 @@
   const ACC_HINT = { main: 'Chi tiêu hằng ngày', savings: 'Lãi suất 4%/năm, sửa sau', gold: 'Theo dõi giá vàng SJC', stock: 'Theo dõi giá cổ phiếu', fx: 'Theo dõi giá USD chợ đen', card: 'Nợ thẻ, hạn mức', paylater: 'Nợ ví trả sau' };
   const DEBT = 'Nợ thẻ & trả sau';
   const isDebt = (a) => a.asset_class === DEBT;
+  // ngân sách khởi đầu: từ tháng bắt đầu đến hết năm tài chính kế tiếp
+  const budgetSpan = (mk) => 12 - Number(mk.slice(5, 7)) + 1 + 12;
   const curMonth = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
 
   // ------------------------------------------------------------ trạng thái trình thiết lập
@@ -22,7 +24,7 @@
     const fresh = !App.rows('Categories').length;
     const W = { step: 0, fresh, spend: {} };
     if (fresh) {
-      W.start = curMonth(); W.horizon = 16; W.birthYear = '';
+      W.start = curMonth(); W.birthYear = '';
       W.accounts = App.DEFAULT_ACCOUNTS.map(([name, asset_class, role]) => ({ name, asset_class, role, on: true, opening: '', limit: '' }));
       W.income = { gross_main: '', gross_side: '', ins_pct: 1, bonus_main_months: '', bonus_side_months: '', dependents: '', method: 'Ngày làm việc cuối cùng', fixedDay: 25 };
       W.saving = Object.assign({}, E.DEFAULT_SETTINGS.saving);
@@ -30,7 +32,7 @@
       return W;
     }
     const m = App.state.model; const S = m.settings;
-    W.start = S.general.startMonth || m.months[0]; W.horizon = m.months.length; W.birthYear = S.longTerm.birthYear || '';
+    W.start = App.setting('general').startMonth || m.months[0]; W.birthYear = S.longTerm.birthYear || '';
     W.accounts = App.rows('Accounts').slice().sort((a, b) => (+a.sort || 0) - (+b.sort || 0))
       .map((a) => { const lim = +a.credit_limit || 0; const op = +a.opening_balance || 0;
         return { id: a.id, name: a.name, asset_class: a.asset_class, role: a.role, on: true, keep: true, opening: a.asset_class === DEBT ? Math.max(0, lim - op) : op, limit: lim || '' }; });
@@ -52,10 +54,8 @@
   function body(w) {
     const k = STEPS[w.step].key;
     if (k === 'period') {
-      const opts = [12, 16, 24, 36];
       return `<div class="wz-card">
-        ${field('Tháng bắt đầu kế hoạch', `<input class="input" type="month" name="start" value="${esc(w.start)}" required>`)}
-        <div class="field"><span>Độ dài kế hoạch</span><div class="choice">${opts.map((n) => `<label><input type="radio" name="horizon" value="${n}" ${+w.horizon === n ? 'checked' : ''}>${n} tháng</label>`).join('')}</div></div>
+        ${field('Bắt đầu ghi chép từ tháng', `<input class="input" type="month" name="start" value="${esc(w.start)}" required>`, w.fresh ? '' : 'Đổi tháng này không xoá giao dịch, chỉ đổi mốc tính số dư đầu kỳ hiển thị trong thiết lập.')}
         ${field('Năm sinh (dùng cho kế hoạch dài hạn, có thể bỏ trống)', `<input class="input" name="birthYear" inputmode="numeric" placeholder="Ví dụ 1995" value="${esc(w.birthYear)}">`)}
       </div>`;
     }
@@ -107,7 +107,8 @@
     const spend = SPEND.reduce((t, it) => t + (+w.spend[it] || 0), 0);
     const pct = (v) => +(v * 100).toFixed(2) + '%';
     return `<div class="wz-card" style="padding-top:12px"><div class="wz-sum">
-      <div class="k">Kỳ kế hoạch</div><div class="v">${esc(mLabel(w.start))} – ${esc(mLabel(E.mkAdd(w.start, +w.horizon - 1)))}</div>
+      <div class="k">Bắt đầu ghi chép</div><div class="v">${esc(mLabel(w.start))}</div>
+      <div class="k">Năm tài chính</div><div class="v">${esc(w.start.slice(0, 4))} (T1 – T12)</div>
       <div class="k">Tài khoản</div><div class="v">${on.length}</div>
       <div class="k">Tổng số dư đầu kỳ</div><div class="v">${money(total)} đ</div>
       ${debt ? `<div class="k">Dư nợ thẻ, ví trả sau</div><div class="v neg">${money(debt)} đ</div>` : ''}
@@ -140,7 +141,6 @@
     if (k === 'period') {
       if (!/^\d{4}-\d{2}$/.test(v('start'))) return 'Vui lòng chọn tháng bắt đầu';
       w.start = v('start');
-      const h = f.querySelector('input[name=horizon]:checked'); w.horizon = h ? +h.value : 16;
       const by = v('birthYear'); if (by && !(+by >= 1930 && +by <= new Date().getFullYear())) return 'Năm sinh chưa hợp lệ';
       w.birthYear = by;
     }
@@ -190,12 +190,12 @@
     if (w.fresh) {
       // tài khoản mới: không trùng id
       const used = new Set(); accs.forEach((a, i) => { let id = 'acc' + (i + 1); while (used.has(id)) id += 'x'; used.add(id); a.id = id; });
-      App.commit(App.seedOps(w.start, { horizon: w.horizon, birthYear: w.birthYear, accounts: accs, income: w.income, saving: w.saving, payroll, spend: w.spend }));
+      App.commit(App.seedOps(w.start, { horizon: budgetSpan(w.start), birthYear: w.birthYear, accounts: accs, income: w.income, saving: w.saving, payroll, spend: w.spend }));
       return;
     }
     // làm lại thiết lập: chỉ cập nhật phần liên quan, giữ nguyên giao dịch
     const S = App.state.model.settings;
-    App.saveSetting('general', { startMonth: w.start, horizon: +w.horizon, viewFrom: w.start, viewTo: E.mkAdd(w.start, +w.horizon - 1) });
+    App.saveSetting('general', { startMonth: w.start });
     App.saveSetting('saving', w.saving);
     App.saveSetting('payroll', payroll);
     if (w.birthYear) App.saveSetting('longTerm', { birthYear: +w.birthYear });
@@ -209,8 +209,8 @@
     const y0 = Number((App.state.model.reportMonth || w.start).slice(0, 4));
     const maxY = Math.max(y0, ...App.rows('IncomePlan').map((r) => +r.year || 0));
     App.save('IncomePlan', App.incomeRows(y0, maxY, w.income));
-    const from = App.state.model.reportMonth || w.start;
-    const months = []; for (let i = 0; i < +w.horizon; i++) { const mk = E.mkAdd(w.start, i); if (mk >= from) months.push(mk); }
+    const from = (App.state.modelNow || App.state.model).reportMonth || w.start;
+    const months = []; const n = budgetSpan(from); for (let i = 0; i < n; i++) months.push(E.mkAdd(from, i));
     const bud = App.budgetRows(months, w.spend).filter((r) => r.amount || App.rows('Budget').some((b) => b.id === r.id));
     if (bud.length) App.save('Budget', bud);
     void S;
@@ -245,7 +245,7 @@
       }
       if (a === 'skip') {
         if (w.fresh) {
-          if (!(await App.confirm('Dùng thiết lập mặc định (bắt đầu từ tháng này, 16 tháng, 10 tài khoản mẫu số dư 0)? Bạn có thể chạy lại thiết lập nhanh trong Thiết lập.', 'Dùng mặc định'))) return;
+          if (!(await App.confirm('Dùng thiết lập mặc định (bắt đầu từ tháng này, 10 tài khoản số dư 0)? Bạn có thể chạy lại thiết lập nhanh trong Thiết lập.', 'Dùng mặc định'))) return;
           App.commit(App.seedOps(curMonth()));
           App.toast('Đã tạo dữ liệu khởi đầu');
           App.state.wizard = null; location.hash = '#/overview'; App.render();

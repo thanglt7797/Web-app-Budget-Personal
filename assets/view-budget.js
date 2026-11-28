@@ -7,13 +7,16 @@
 
   App.views.budget = (m) => {
     const B = m.budget; const view = App.ui.budgetView || 'month';
-    const seg = `<div class="seg" style="margin-bottom:12px">${[['month', 'Theo tháng'], ['grid', 'Bảng 16 tháng'], ['acct', 'Theo tài khoản']].map(([k, l]) => `<button class="${view === k ? 'on' : ''}" data-act="budView" data-v="${k}">${l}</button>`).join('')}</div>`;
+    const seg = `<div class="seg" style="margin-bottom:12px">${[['month', 'Theo tháng'], ['grid', 'Bảng cả năm'], ['acct', 'Theo tài khoản']].map(([k, l]) => `<button class="${view === k ? 'on' : ''}" data-act="budView" data-v="${k}">${l}</button>`).join('')}</div>`;
     let body = '';
     if (view === 'grid') body = gridView(m);
     else if (view === 'acct') body = acctView(m);
     else body = monthView(m);
+    const y = App.viewYear();
+    const hasBud = App.rows('Budget').some((b) => String(b.month).slice(0, 4) === String(y) && +b.amount);
+    body = `<div class="plan-bar"><div class="grow">${App.fcNote(m)}</div><button class="btn sm ${hasBud ? '' : 'pri'}" data-act="planYear">${hasBud ? 'Lập lại' : 'Lập'} ngân sách năm ${y}</button></div>` + body;
     App.scrollRibbon();
-    return App.topbar('Ngân sách & dự báo', `${mLabel(m.months[0])} – ${mLabel(m.months[m.months.length - 1])}`, { unit: view !== 'month' }) + `<div class="page">${seg}${body}</div>`;
+    return App.topbar('Ngân sách & dự báo', `Năm tài chính ${App.viewYear()}: ${mLabel(m.months[0])} – ${mLabel(m.months[m.months.length - 1])}`, { unit: view !== 'month', year: true }) + `<div class="page">${seg}${body}</div>`;
   };
 
   function monthView(m) {
@@ -153,6 +156,57 @@
       });
     });
   }
+
+  // ------------------------------------------------------------ lập ngân sách cho cả năm tài chính
+  App.planYearRows = (y, src, pct, mode) => {
+    const m = App.state.model; const cats = m.categories;
+    const items = cats.filter((c) => (c.direction === 'Cash In' || c.direction === 'Cash Out') && !c.budget_rule).map((c) => c.item);
+    const months = []; for (let k = 1; k <= 12; k++) months.push(y + '-' + String(k).padStart(2, '0'));
+    const bud = {}; App.rows('Budget').forEach((b) => { bud[b.id] = +b.amount || 0; });
+    const val = {};
+    if (src === 'prevBudget') items.forEach((it) => { val[it] = months.map((mk) => bud[it + '|' + (y - 1) + mk.slice(4)] || 0); });
+    else if (src === 'prevActual') {
+      const pm = App.modelForYear(y - 1);
+      items.forEach((it) => { val[it] = months.map((_, i) => (pm.budget.act[it] ? pm.budget.act[it][i] : 0)); });
+    } else {
+      // trung bình thực tế N tháng gần nhất trước tháng báo cáo, mỗi tháng như nhau
+      const N = Math.max(1, Math.min(12, +(m.settings.forecast || {}).months || 3));
+      const rm = (App.state.modelNow || m).reportMonth; const avgM = []; for (let k = 1; k <= N; k++) avgM.push(E.mkAdd(rm, -k));
+      const sums = {}; m.transactions.forEach((t) => { if (avgM.includes(t.pmk) && t.item) sums[t.item] = (sums[t.item] || 0) + t.signed; });
+      items.forEach((it) => { const v = (sums[it] || 0) / N; val[it] = months.map(() => v); });
+    }
+    const rows = [];
+    items.forEach((it) => months.forEach((mk, i) => {
+      const id = it + '|' + mk; const v = Math.round((val[it][i] || 0) * (1 + (pct || 0)) / 1000) * 1000;
+      if (mode === 'empty' && bud[id]) return;
+      if (!v) return; // không có số nguồn: giữ nguyên, không ghi số 0 đè lên ngân sách đã có
+      rows.push({ id, item: it, month: mk, amount: v });
+    }));
+    return rows;
+  };
+  App.actions.planYear = () => {
+    const y = App.viewYear();
+    App.formSheet({ title: 'Lập ngân sách năm ' + y, saveLabel: 'Lập ngân sách',
+      values: { src: App.rows('Budget').some((b) => String(b.month).slice(0, 4) === String(y - 1)) ? 'prevBudget' : 'avg3', pct: 0, mode: 'empty', income: true },
+      fields: [
+        { k: 'src', label: 'Lấy số từ', type: 'select', options: [['prevBudget', 'Ngân sách cùng tháng năm ' + (y - 1)], ['prevActual', 'Thực tế cùng tháng năm ' + (y - 1)], ['avg3', 'Trung bình thực tế các tháng gần nhất']] },
+        { k: 'pct', label: 'Tăng / giảm so với số gốc', type: 'pct', hint: 'Ví dụ 5 = tăng 5% (lạm phát); -10 = cắt giảm 10%' },
+        { k: 'mode', label: 'Tháng đã có ngân sách', type: 'select', options: [['empty', 'Giữ nguyên, chỉ điền tháng còn trống'], ['all', 'Ghi đè toàn bộ năm ' + y]] },
+        { k: 'income', label: 'Chép lộ trình lương sang năm ' + y + ' nếu chưa có', type: 'check' },
+      ],
+      extra: '<div class="hint">Áp dụng cho các hạng mục thu chi nhập tay. Lương, thưởng, lãi, tiết kiệm và đầu tư theo % vẫn tự tính từ Kế hoạch và Thiết lập.</div>',
+      onSave: (d) => {
+        const rows = App.planYearRows(y, d.src, d.pct || 0, d.mode);
+        if (d.income && !App.rows('IncomePlan').some((r) => +r.year === y)) {
+          const prev = App.rows('IncomePlan').filter((r) => +r.year < y).sort((a, b) => b.year - a.year)[0];
+          if (prev) App.save('IncomePlan', Object.assign({}, prev, { id: String(y), year: y }), { render: false });
+        }
+        if (!rows.length) { App.toast('Không có số liệu nguồn để lập ngân sách', true); return false; }
+        App.save('Budget', rows);
+        const items = new Set(rows.map((r) => r.item)).size;
+        App.toast(`Đã lập ngân sách năm ${y}: ${items} hạng mục`);
+      } });
+  };
 
   Object.assign(App.actions, {
     budView: (el) => { App.ui.budgetView = el.dataset.v; App.saveUI(); App.render(); },

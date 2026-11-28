@@ -234,7 +234,8 @@ select.input { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://ww
 
 /* ---------- chart */
 .chart { width: 100%; height: auto; display: block; }
-.chart text { fill: var(--ink-3); font-size: 10px; font-family: var(--font); }
+.chart text { fill: var(--ink-3); font-size: 10.5px; font-family: var(--font); }
+.chart text .yr { font-size: 7.5px; fill-opacity: .75; }
 .bridge .li .amt { font-size: 14px; }
 .bridge .li.sum { background: var(--surface-2); }
 .bridge .li.sum .t { font-weight: 700; }
@@ -266,6 +267,18 @@ details.fold > summary::-webkit-details-marker { display: none; }
 details.fold > summary::after { content: "＋"; float: right; color: var(--ink-3); }
 details.fold[open] > summary::after { content: "－"; }
 @media (min-width: 640px) { .kpis { grid-template-columns: repeat(3, 1fr); } .kpi.wide { grid-column: span 3; } }
+
+/* =================================================================== chọn năm tài chính */
+.yearnav { display: inline-flex; align-items: center; border: 1px solid var(--line); background: var(--surface); border-radius: 20px; flex: none; }
+.yearnav b { font-size: 13.5px; padding: 0 2px; font-variant-numeric: tabular-nums; min-width: 38px; text-align: center; }
+.yearnav button { border: 0; background: none; font-size: 18px; line-height: 1; padding: 5px 10px 7px; cursor: pointer; color: var(--ink-2); border-radius: 20px; }
+.yearnav button:disabled { opacity: .3; cursor: default; }
+.yearnav button:not(:disabled):hover { background: var(--surface-2); }
+.fc-note { font-size: 12px; color: var(--ink-3); margin: 4px 2px 0; }
+.fc-note b { color: var(--brass); font-weight: 650; }
+.linkbtn { background: none; border: 0; padding: 0 2px; color: var(--green); font-weight: 700; font-size: inherit; cursor: pointer; text-decoration: underline; }
+.plan-bar { display: flex; gap: 10px; align-items: center; margin: -4px 0 12px; flex-wrap: wrap; }
+.plan-bar .fc-note { margin: 0; }
 
 /* =================================================================== điều hướng bên (máy tính, iPad ngang) */
 .sidenav { display: none; }

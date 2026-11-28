@@ -178,10 +178,44 @@
     const mk = App.state.market || {};
     return (mk.history || []).concat(mk.latest || []).filter((r) => r && r.code && r.date);
   };
+  // ---- năm tài chính đang xem (T1–T12). Mặc định: năm hiện tại.
+  const thisYear = () => new Date().getFullYear();
+  App.viewYear = () => +App.ui.year || thisYear();
+  App.yearRange = () => {
+    const ys = (T() && T().Transactions || []).map((t) => +String(t.date).slice(0, 4)).filter((y) => y > 1990);
+    const g = App.setting('general'); if (g.startMonth) ys.push(+g.startMonth.slice(0, 4));
+    return { min: Math.min(thisYear(), ...ys), max: thisYear() + 1 };
+  };
+  const withYear = (y) => {
+    const tables = Object.assign({}, T());
+    const g = App.setting('general');
+    const from = `${y}-01`, to = `${y}-12`;
+    const inY = (mk) => mk && mk >= from && mk <= to;
+    const ng = Object.assign({}, g, { startMonth: from, horizon: 12, viewFrom: inY(g.viewFrom) ? g.viewFrom : from, viewTo: inY(g.viewTo) ? g.viewTo : to });
+    tables.Settings = (tables.Settings || []).filter((r) => r.id !== 'general').concat([{ id: 'general', value: JSON.stringify(ng) }]);
+    tables.Market = App.marketRows();
+    return tables;
+  };
   App.recompute = () => {
     const t0 = performance.now();
-    App.state.model = E.compute(Object.assign({}, T(), { Market: App.marketRows() }));
+    const y = App.viewYear();
+    App.state.model = E.compute(withYear(y));
+    // năm đang xem không chứa tháng báo cáo (năm cũ / năm sau): tính thêm năm hiện tại cho số dư, chỉ số hiện tại
+    const rm = App.state.model.reportMonth;
+    App.state.modelNow = App.state.model.months.includes(rm) ? null : E.compute(withYear(+rm.slice(0, 4)));
     App.state.computeMs = Math.round(performance.now() - t0);
+  };
+  App.modelForYear = (y) => E.compute(withYear(y));
+  App.setYear = (y) => { const r = App.yearRange(); App.ui.year = Math.max(r.min, Math.min(r.max, y)); App.saveUI(); App.recompute(); App.render(); };
+  App.fcNote = (m) => {
+    const F = m.budget.forecast || {};
+    const how = F.method === 'avg3' ? `trung bình thực tế ${F.months.length} tháng gần nhất (${F.months.slice().reverse().map(mShort).join(', ')})` : 'ngân sách đã lập';
+    const warn = F.requested === 'avg3' && F.method !== 'avg3' ? ' (chưa đủ dữ liệu thực tế nên tạm theo ngân sách)' : '';
+    return `<div class="fc-note">Các tháng tới dự báo theo <b>${how}</b>${warn}. <button type="button" class="linkbtn" data-act="fcMethod">Đổi</button></div>`;
+  };
+  App.yearNav = () => {
+    const y = App.viewYear(); const r = App.yearRange();
+    return `<div class="yearnav" role="group" aria-label="Năm tài chính"><button type="button" data-act="yearPrev" ${y <= r.min ? 'disabled' : ''} aria-label="Năm trước">‹</button><b>${y}</b><button type="button" data-act="yearNext" ${y >= r.max ? 'disabled' : ''} aria-label="Năm sau">›</button></div>`;
   };
   const cacheKey = () => 'mbp_cache_' + (App.state.session ? App.state.session.user.user_id : '');
   const persist = () => {
@@ -402,7 +436,7 @@
     : `<a href="#/${k}" class="${r === k || (k === 'more' && MORE_ROUTES.includes(r)) ? 'on' : ''}">${App.icon(ic)}<span>${l}</span></a>`).join('')}</nav></div>`;
   App.topbar = (title, sub, opts) => `<header class="topbar">${opts && opts.back ? `<button class="icon-btn" data-act="back" aria-label="Quay lại">${App.icon('back')}</button>` : ''}
     <h1>${esc(title)}${sub ? `<span class="sub">${sub}</span>` : ''}</h1>${opts && opts.right ? opts.right : ''}
-    ${opts && opts.unit ? `<button class="chip" data-act="cycleUnit" title="Đổi đơn vị hiển thị">${esc(unitName())}</button>` : ''}
+    ${opts && opts.year ? App.yearNav() : ''}${opts && opts.unit ? `<button class="chip" data-act="cycleUnit" title="Đổi đơn vị hiển thị">${esc(unitName())}</button>` : ''}
     <span class="sync" data-act="retrySync" role="button" aria-label="Trạng thái lưu"></span></header>`;
 
   App.render = () => {
@@ -420,7 +454,8 @@
     const view = App.views[r] || App.views.overview;
     const y = window.scrollY;
     let html;
-    try { html = view(s.model); } catch (e) { console.error(e); html = App.topbar('Có lỗi') + `<div class="page"><div class="err-box">Lỗi hiển thị: ${esc(e.message)}</div></div>`; }
+    const mm = ['assets', 'tx', 'settings', 'more'].includes(r) && s.modelNow ? s.modelNow : s.model;
+    try { html = view(mm); } catch (e) { console.error(e); html = App.topbar('Có lỗi') + `<div class="page"><div class="err-box">Lỗi hiển thị: ${esc(e.message)}</div></div>`; }
     root.innerHTML = App.sidenav(r) + '<main class="main">' + html + '</main>' + App.tabbar(r);
     if (App._lastRoute === r) window.scrollTo(0, y); else window.scrollTo(0, 0);
     App._lastRoute = r;
@@ -448,6 +483,16 @@
     reload: () => App.loadData(),
     logout: async () => { if (await App.confirm('Đăng xuất khỏi tài khoản này?', 'Đăng xuất')) App.logout(); },
     retrySync: () => { if (App.state.queue.length) App.flush(); else App.toast(App.state.syncErr ? 'Đã hết lỗi' : 'Dữ liệu đã lưu lên ' + (API.getConn().mode === 'local' ? 'trình duyệt này' : 'Google Sheet')); },
+    yearPrev: () => App.setYear(App.viewYear() - 1),
+    fcMethod: () => {
+      const F = App.state.model.settings.forecast || {};
+      App.formSheet({ title: 'Cách dự báo các tháng tới', values: { method: F.method || 'budget', months: F.months || 3 },
+        fields: [{ k: 'method', label: 'Dự báo theo', type: 'select', options: [['budget', 'Ngân sách đã lập'], ['avg3', 'Trung bình thực tế các tháng gần nhất']] },
+          { k: 'months', label: 'Số tháng gần nhất để tính trung bình', type: 'num', hint: 'Mặc định 3' }],
+        extra: '<div class="hint">Áp dụng cho phần còn lại của tháng hiện tại và các tháng tương lai. Số dự báo nhập tay từng hạng mục vẫn được ưu tiên.</div>',
+        onSave: (d) => App.saveSetting('forecast', { method: d.method === 'avg3' ? 'avg3' : 'budget', months: Math.max(1, Math.min(12, Math.round(d.months || 3))) }) });
+    },
+    yearNext: () => App.setYear(App.viewYear() + 1),
     cycleUnit: () => { const order = [1e6, 1e3, 1]; App.ui.unit = order[(order.indexOf(App.ui.unit) + 1) % 3]; App.saveUI(); App.render(); },
   });
   window.addEventListener('hashchange', () => { App.closeSheet(true); App.render(); });

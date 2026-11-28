@@ -91,7 +91,7 @@
     m.accounts.filter((a) => a.asset_class === E.DEBT_CLASS).forEach((a) => { rows += row(esc(a.name), cf.actualBal[a.name], 'item'); });
 
     const badChecks = cf.check.filter((c) => c && c.diff !== 0).length + cf.transfers.filter((t) => t && t.total !== 0).length;
-    return App.topbar('Dòng tiền', 'Thực tế và dự báo theo tháng', { unit: true, back: true }) + `<div class="page">
+    return App.topbar('Dòng tiền', `Năm ${App.viewYear()}: thực tế và dự báo`, { unit: true, back: true, year: true }) + `<div class="page">${App.fcNote(m)}
       <div class="chips"><button class="chip ${allOpen ? 'on' : ''}" data-act="cfAll">${allOpen ? 'Thu gọn nhóm' : 'Mở tất cả hạng mục'}</button>
         <button class="chip ${App.ui.cfChecks ? 'on' : ''}" data-act="cfChecks">Kiểm tra số liệu ${badChecks ? `<span class="ok-badge bad">${badChecks} lệch</span>` : '<span class="ok-badge ok">khớp</span>'}</button></div>
       <div class="hint">Cột tháng gốc ${mLabel(m.base)} chỉ có thực tế. Tháng đã qua = thực tế, tháng này = thực tế + phần còn lại, tháng sau = ngân sách hoặc dự báo nhập tay. Đơn vị: ${App.unitName()}.</div>

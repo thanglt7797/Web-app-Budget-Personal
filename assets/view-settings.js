@@ -7,10 +7,9 @@
     const s = App.state.session; const conn = API.getConn();
     const it = (r, ic, t, d) => `<a href="#/${r}">${App.icon(ic)}<b>${t}</b><span>${d}</span></a>`;
     return App.topbar('Thêm') + `<div class="page narrow">
-      <div class="menu-grid">${it('cashflow', 'flow', 'Dòng tiền', 'Thực tế và dự báo 16 tháng')}${it('plan', 'plan', 'Kế hoạch', 'Lương, thuế, BHXH, mục tiêu')}${it('assets', 'wallet', 'Tài sản & nợ', 'Thẻ, trả góp, công nợ, đầu tư')}${it('settings', 'gear', 'Thiết lập', 'Tài khoản, danh mục, giả định')}</div>
+      <div class="menu-grid">${it('cashflow', 'flow', 'Dòng tiền', 'Thực tế và dự báo theo năm')}${it('plan', 'plan', 'Kế hoạch', 'Lương, thuế, BHXH, mục tiêu')}${it('assets', 'wallet', 'Tài sản & nợ', 'Thẻ, trả góp, công nợ, đầu tư')}${it('settings', 'gear', 'Thiết lập', 'Tài khoản, danh mục, giả định')}</div>
       <div class="section"><h2>Tài khoản đăng nhập</h2><div class="list">
         <div class="li static"><div class="ico">${App.icon('user')}</div><div class="grow"><div class="t">${esc(s.user.name || '')}</div><div class="d">${esc(s.user.email || '')}</div></div></div>
-        <div class="li static"><div class="grow"><div class="t">Nơi lưu dữ liệu</div><div class="d">${conn.mode === 'local' ? 'Chế độ phát triển: trình duyệt này' : 'Google Sheet'}</div></div></div>
         <div class="li" data-act="changePw"><div class="grow t">Đổi mật khẩu</div></div>
         <div class="li" data-act="theme"><div class="grow"><div class="t">Giao diện</div><div class="d">${{ auto: 'Theo máy', light: 'Sáng', dark: 'Tối' }[App.ui.theme || 'auto']}</div></div></div>
         <div class="li" data-act="logout"><div class="grow t neg">Đăng xuất</div></div>
@@ -32,7 +31,7 @@
 </div>
       <div class="cols"><div class="section"><h2>3. Kỳ kế hoạch và giả định</h2><div class="list">
         <div class="li" data-act="openSetup"><div class="ico in">${App.icon('gear')}</div><div class="grow"><div class="t">Thiết lập nhanh từng bước</div><div class="d">Kỳ kế hoạch, số dư tài khoản, lương, tiết kiệm – làm lại bất cứ lúc nào</div></div></div>
-        ${item('setGeneral', 'Kỳ kế hoạch & tháng báo cáo', `Bắt đầu ${mLabel(m.months[0])}, ${m.months.length} tháng; tháng báo cáo ${S.general.reportMonth ? mLabel(S.general.reportMonth) : 'tự động (' + mLabel(m.reportMonth) + ')'}`)}
+        ${item('setGeneral', 'Năm tài chính & dự báo', `Đang xem năm ${App.viewYear()} (T1 – T12); tháng báo cáo ${S.general.reportMonth ? mLabel(S.general.reportMonth) : 'tự động (' + mLabel(m.reportMonth) + ')'}; dự báo theo ${(S.forecast || {}).method === 'avg3' ? 'trung bình ' + ((S.forecast || {}).months || 3) + ' tháng gần nhất' : 'ngân sách'}`)}
         ${item('setPit', 'Thuế thu nhập cá nhân từ tiền lương', `Giảm trừ bản thân ${money(pit.selfDeduction)}, người phụ thuộc ${money(pit.dependentDeduction)}, ${pit.brackets.length} bậc thuế`)}
         ${item('setIns', 'Bảo hiểm bắt buộc – phần mình đóng', `BHXH ${pct(S.ins.bhxh)}, BHYT ${pct(S.ins.bhyt)}, BHTN ${pct(S.ins.bhtn)}`)}
         ${item('setPayroll', 'Kỳ tính lương', `${esc(S.payroll.method)}${S.payroll.method === 'Ngày cố định' ? ' ' + S.payroll.fixedDay : ''}, cho phép về sớm ${S.payroll.earlyDays} ngày làm việc, nhóm "${esc(S.payroll.group)}"`)}
@@ -151,11 +150,19 @@
       });
     },
     setGeneral: () => {
-      const g = App.state.model.settings.general;
-      App.formSheet({ title: 'Kỳ kế hoạch & tháng báo cáo', values: { startMonth: g.startMonth || App.state.model.months[0], horizon: g.horizon || 16, reportMonth: g.reportMonth },
-        fields: [{ k: 'startMonth', label: 'Tháng bắt đầu kế hoạch', type: 'month' }, { k: 'horizon', label: 'Số tháng kế hoạch (tối đa 36)', type: 'num' }, { k: 'reportMonth', label: 'Tháng báo cáo (để trống = tháng của giao dịch mới nhất)', type: 'month' }],
-        extra: '<div class="hint">Tháng trước tháng bắt đầu là tháng gốc: số dư đầu kỳ của tài khoản tính tại ngày đầu tháng gốc.</div>',
-        onSave: (d) => App.saveSetting('general', { startMonth: d.startMonth, horizon: Math.max(1, Math.min(36, d.horizon || 16)), reportMonth: d.reportMonth }) });
+      const g = App.state.model.settings.general; const F = App.state.model.settings.forecast || {};
+      const r = App.yearRange(); const years = []; for (let y = r.max; y >= r.min; y--) years.push([String(y), 'Năm ' + y + ' (T1 – T12)']);
+      App.formSheet({ title: 'Năm tài chính & dự báo', values: { year: String(App.viewYear()), reportMonth: g.reportMonth, method: F.method || 'budget', months: F.months || 3 },
+        fields: [{ k: 'year', label: 'Năm tài chính đang xem', type: 'select', options: years },
+          { k: 'reportMonth', label: 'Tháng báo cáo (để trống = tháng của giao dịch mới nhất)', type: 'month' },
+          { k: 'method', label: 'Dự báo các tháng tới theo', type: 'select', options: [['budget', 'Ngân sách đã lập'], ['avg3', 'Trung bình thực tế các tháng gần nhất']] },
+          { k: 'months', label: 'Số tháng gần nhất để tính trung bình', type: 'num', hint: 'Mặc định 3 tháng, tối đa 12' }],
+        extra: '<div class="hint">Mỗi năm tài chính tính từ tháng 1 đến tháng 12. Năm đã qua hiển thị số thực tế; tháng hiện tại và các tháng tới là dự báo.</div>',
+        onSave: (d) => {
+          App.saveSetting('general', { reportMonth: d.reportMonth });
+          App.saveSetting('forecast', { method: d.method === 'avg3' ? 'avg3' : 'budget', months: Math.max(1, Math.min(12, Math.round(d.months || 3))) });
+          App.setYear(+d.year);
+        } });
     },
     setPit: () => {
       const p = App.state.model.settings.pit;

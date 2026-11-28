@@ -73,6 +73,8 @@
     longTerm: { rate: 0.05, inflation: 0.05, target: 0, birthYear: 1997, careerStartAge: 22, bigLabels: ['Đám cưới', 'Sinh con/Nuôi con', 'Rút BHXH một lần'] },
     card: { totalLimit: 0 },
     compat: { investAddBack: true },
+    // Dự báo các tháng tới: 'budget' = theo ngân sách; 'avg3' = trung bình thực tế N tháng gần nhất
+    forecast: { method: 'budget', months: 3 },
   };
 
   // ------------------------------------------------------------------ tiện ích
@@ -365,6 +367,14 @@
     const budTotals = { income: [], expense: [], net: [], transfers: [], cash: [], invest: [], credit: [], total: [], debt: [], trueCash: [] };
     const leTotals = { incomeV: [], incomeW: [], incomeX: [], expenseV: [], expenseW: [], expenseX: [], netV: [], netW: [], netX: [] };
     const fixInvest = S.compat.investAddBack !== false;
+    // ---- dự báo theo trung bình thực tế các tháng gần nhất (trước tháng báo cáo)
+    const fcMethod = S.forecast && S.forecast.method === 'avg3' ? 'avg3' : 'budget';
+    const fcN = Math.max(1, Math.min(12, num(S.forecast && S.forecast.months) || 3));
+    const firstTxMk = txs.reduce((m, t) => (!m || t.pmk < m ? t.pmk : m), '');
+    const avgMonths = []; for (let k = 1; k <= fcN; k++) { const mk = mkFromIdx(RI - k); if (firstTxMk && mk >= firstTxMk) avgMonths.push(mk); }
+    const useAvg = fcMethod === 'avg3' && avgMonths.length > 0;
+    const avgOf = {};
+    if (useAvg) gridItems.forEach((it) => { avgOf[it] = avgMonths.reduce((a, mk) => a + itemActual(it, mk), 0) / avgMonths.length; });
 
     for (let i = 0; i < H; i++) {
       const mk = months[i];
@@ -403,7 +413,8 @@
         const V = mi > RI ? 0 : itemActual(it, mk);
         let ovr = mi >= RI ? fcOverride(it, mk) : null;
         if (ovr === null) ovr = leRule(it, i, mi);
-        const W = ovr !== null ? ovr : mi < RI ? 0 : mi > RI ? B : (B > 0 ? Math.max(0, B - V) : B < 0 ? Math.min(0, B - V) : 0);
+        const F = useAvg ? avgOf[it] : B; // giá trị dùng để dự báo phần còn lại
+        const W = ovr !== null ? ovr : mi < RI ? 0 : mi > RI ? F : (F > 0 ? Math.max(0, F - V) : F < 0 ? Math.min(0, F - V) : 0);
         act[it][i] = V; le[it][i] = W; tot[it][i] = V + W;
       });
       const inc = (o) => sumItems(o, incomeItems, i); const exp = (o) => sumItems(o, expenseItems, i);
@@ -485,6 +496,7 @@
       alloc: budAlloc, leV, leW, leX, budBal, leBal, mainAcc: mainAcc ? mainAcc.name : '',
       group: (kind, g, i) => grp(kind === 'bud' ? bud : kind === 'act' ? act : kind === 'le' ? le : tot, g, i),
       manual: manualBud, override: fcOverride, leRules: leRuleOf, special: SPECIAL,
+      forecast: { method: useAvg ? 'avg3' : 'budget', requested: fcMethod, months: avgMonths, avg: avgOf },
     };
 
 
