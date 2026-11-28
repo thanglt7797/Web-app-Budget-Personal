@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#15233f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Tài chính">
+  <meta name="description" content="Kế hoạch tài chính cá nhân: nhật ký giao dịch, ngân sách & dự báo, dòng tiền, lương thuế, tài sản & nợ">
+  <title>Kế hoạch tài chính cá nhân</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/icon-192.png">
+  <link rel="stylesheet" href="assets/app.css?v=2">
+</head>
+<body>
+  <div id="app"><div class="loading"><div><div class="spinner"></div>Đang mở ứng dụng…</div></div></div>
+  <noscript>Ứng dụng cần bật JavaScript.</noscript>
+  <script src="assets/config.js?v=2"></script>
+  <script src="assets/schema.js?v=2"></script>
+  <script src="assets/engine.js?v=2"></script>
+  <script src="assets/defaults.js?v=2"></script>
+  <script src="assets/api.js?v=2"></script>
+  <script src="assets/core.js?v=2"></script>
+  <script src="assets/view-auth.js?v=2"></script>
+  <script src="assets/view-overview.js?v=2"></script>
+  <script src="assets/view-tx.js?v=2"></script>
+  <script src="assets/view-budget.js?v=2"></script>
+  <script src="assets/view-cashflow.js?v=2"></script>
+  <script src="assets/view-plan.js?v=2"></script>
+  <script src="assets/view-assets.js?v=2"></script>
+  <script src="assets/view-settings.js?v=2"></script>
+  <script>
+    (function () {
+      App.applyTheme();
+      App.state.session = API.session();
+      if (App.state.session && App.state.session.mode && App.state.session.mode !== API.getConn().mode) { API.setSession(null); App.state.session = null; }
+      if (App.state.session) App.loadData(); else App.render();
+    })();
+  </script>
+</body>
+</html>

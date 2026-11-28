@@ -1,0 +1,184 @@
+/* view-budget.js – sheet "Ngân sách" (A. Ngân sách, B. Dự báo LE, phân bổ theo tài khoản) */
+(function () {
+  const App = window.App; const E = window.Engine;
+  const { esc, money, compact, unitFmt, sgnCls, mLabel, mShort } = App;
+
+  const curMonth = (m) => (m.months.includes(App.ui.budgetMonth) ? App.ui.budgetMonth : m.months.includes(m.reportMonth) ? m.reportMonth : m.months[0]);
+
+  App.views.budget = (m) => {
+    const B = m.budget; const view = App.ui.budgetView || 'month';
+    const seg = `<div class="seg" style="margin-bottom:12px">${[['month', 'Theo tháng'], ['grid', 'Bảng 16 tháng'], ['acct', 'Theo tài khoản']].map(([k, l]) => `<button class="${view === k ? 'on' : ''}" data-act="budView" data-v="${k}">${l}</button>`).join('')}</div>`;
+    let body = '';
+    if (view === 'grid') body = gridView(m);
+    else if (view === 'acct') body = acctView(m);
+    else body = monthView(m);
+    App.scrollRibbon();
+    return App.topbar('Ngân sách & dự báo', `${mLabel(m.months[0])} – ${mLabel(m.months[m.months.length - 1])}`, { unit: view !== 'month' }) + `<div class="page">${seg}${body}</div>`;
+  };
+
+  function monthView(m) {
+    const B = m.budget; const mk = curMonth(m); const i = m.months.indexOf(mk); const st = m.status[i];
+    const g = (kind, grp) => B.group(kind, grp, i);
+    const totals = (list) => ({ b: list.reduce((s, x) => s + g('bud', x), 0), a: list.reduce((s, x) => s + g('act', x), 0), w: list.reduce((s, x) => s + g('le', x), 0), t: list.reduce((s, x) => s + g('tot', x), 0) });
+    const inc = totals(B.incomeGroups), exp = totals(B.expenseGroups);
+    const meter = (b, a, w) => {
+      const base = Math.max(Math.abs(b), Math.abs(a + w), 1);
+      const pa = Math.min(100, Math.abs(a) / base * 100); const pw = Math.min(100 - pa, Math.abs(w) / base * 100);
+      const over = Math.abs(a) > Math.abs(b) + 0.5 && b !== 0;
+      return `<div class="meter"><i class="${over && b < 0 ? 'over' : ''}" style="width:${pa}%"></i><u style="left:${pa}%;width:${pw}%"></u></div>`;
+    };
+    const itemRow = (it) => {
+      const b = B.bud[it][i], a = B.act[it][i], w = B.le[it][i], t = B.tot[it][i];
+      const rule = B.rules[it]; const ovr = B.override(it, mk); const ler = B.leRules[it];
+      const tags = [rule ? '<span class="tag auto">NS tự động</span>' : '', ovr !== null && i >= m.months.indexOf(m.reportMonth) ? '<span class="tag">Dự báo nhập tay</span>' : ler ? '<span class="tag auto">Dự báo tự động</span>' : ''].join(' ');
+      if (!b && !a && !w) return '';
+      return `<div class="bud-item" data-act="budEdit" data-it="${esc(it)}" data-mk="${mk}"><div class="top"><b>${esc(it)}</b><span class="num">${money(t)}</span></div>
+        ${meter(b, a, w)}<div class="meta"><span>NS ${compact(b)}</span><span>Thực tế ${compact(a)}</span>${st !== 'Thực tế' ? `<span>Còn dự kiến ${compact(w)}</span>` : ''}<span class="${sgnCls(t - b)}">Chênh ${compact(t - b)}</span></div>${tags.trim() ? `<div class="meta" style="justify-content:flex-start">${tags}</div>` : ''}</div>`;
+    };
+    const showAll = App.ui.budShowAll;
+    const groupBlock = (grp) => {
+      const items = B.itemsByGroup[grp];
+      const rows = items.map((it) => (showAll ? itemRowAll(it) : itemRow(it))).join('');
+      const b = g('bud', grp), t = g('tot', grp);
+      return `<div class="list" style="margin-top:10px"><div class="bud-item grp"><div class="top"><b>${esc(grp)}</b><span class="num">${money(t)}</span></div><div class="meta"><span>Ngân sách ${money(b)}</span><span class="${sgnCls(t - b)}">Chênh ${money(t - b)}</span></div></div>${rows || '<div class="bud-item" style="cursor:default"><span class="muted" style="font-size:13px">Chưa có số liệu tháng này</span></div>'}</div>`;
+    };
+    const itemRowAll = (it) => itemRow(it) || `<div class="bud-item" data-act="budEdit" data-it="${esc(it)}" data-mk="${mk}"><div class="top"><b class="muted">${esc(it)}</b><span class="muted">0</span></div></div>`;
+    const kpi = (l, o) => `<div class="kpi"><div class="k">${l}</div><div class="v ${sgnCls(o.t)}">${compact(o.t)}</div><div class="s">NS ${compact(o.b)}, thực tế ${compact(o.a)}</div></div>`;
+    const net = { b: inc.b + exp.b, a: inc.a + exp.a, w: inc.w + exp.w, t: inc.t + exp.t };
+    return App.ribbon(m.months, m.status, mk, 'budMonth') + `
+      <div class="kpis" style="margin-top:6px">${kpi('Tổng thu', inc)}${kpi('Tổng chi', exp)}<div class="kpi wide"><div class="k">Thu – chi ${st === 'Thực tế' ? '(thực tế)' : st === 'Tháng này' ? '(thực tế + dự báo)' : '(dự báo)'}</div><div class="v ${sgnCls(net.t)}">${money(net.t)}</div><div class="s">Ngân sách ${money(net.b)}, chênh <span class="${sgnCls(net.t - net.b)}">${money(net.t - net.b)}</span></div></div></div>
+      <div class="row between" style="margin-top:14px"><b style="font-size:15px">Chi tiết ${mLabel(mk)}</b><label class="switch" style="padding:0;gap:8px;font-size:13px;color:var(--ink-2)">Hiện cả mục 0<input type="checkbox" data-chg="budAll" ${showAll ? 'checked' : ''}></label></div>
+      <div class="hint">Thanh xanh: đã chi/thu thực tế. Phần gạch: còn dự kiến trong tháng. Chạm hạng mục để sửa ngân sách hoặc dự báo.</div>
+      <div class="section" style="margin-top:10px"><h2>Thu</h2>${B.incomeGroups.map(groupBlock).join('')}</div>
+      <div class="section"><h2>Chi</h2>${B.expenseGroups.map(groupBlock).join('')}</div>`;
+  }
+
+  function gridView(m) {
+    const B = m.budget; const mode = App.ui.budGridMode || 'bud';
+    const arr = mode === 'bud' ? B.bud : mode === 'le' ? B.tot : B.act;
+    const ri = m.months.indexOf(m.reportMonth);
+    const head = '<tr><th>Hạng mục</th>' + m.months.map((mk, i) => `<th class="${i === ri ? 'cur' : ''}">${mLabel(mk)}</th>`).join('') + '<th>Tổng kỳ</th></tr>';
+    const line = (label, vals, cls, it) => `<tr class="${cls}"><td>${esc(label)}</td>${vals.map((v, i) => `<td class="${i === ri ? 'cur ' : ''}${it && mode !== 'act' ? 'edit' : ''}" ${it && mode !== 'act' ? `data-act="budEdit" data-it="${esc(it)}" data-mk="${m.months[i]}"` : ''}>${unitFmt(v)}</td>`).join('')}<td>${unitFmt(vals.reduce((a, b) => a + b, 0))}</td></tr>`;
+    const gvals = (grp) => m.months.map((_, i) => B.itemsByGroup[grp].reduce((s, it) => s + arr[it][i], 0));
+    const tvals = (groups) => m.months.map((_, i) => groups.reduce((s, grp) => s + B.itemsByGroup[grp].reduce((x, it) => x + arr[it][i], 0), 0));
+    let rows = '';
+    const block = (groups, label) => {
+      rows += line(label, tvals(groups), 'total');
+      groups.forEach((grp) => { rows += line(grp, gvals(grp), 'group'); B.itemsByGroup[grp].forEach((it) => { rows += line(it, arr[it], 'item', it); }); });
+    };
+    block(B.incomeGroups, 'Tổng thu'); block(B.expenseGroups, 'Tổng chi');
+    const inc = tvals(B.incomeGroups), exp = tvals(B.expenseGroups);
+    rows += line('Thu – chi (dòng tiền ròng)', inc.map((v, i) => v + exp[i]), 'total');
+    return `<div class="chips" style="margin-bottom:10px">${[['bud', 'A. Ngân sách'], ['le', 'B. Dự báo (thực tế + LE)'], ['act', 'Thực tế']].map(([k, l]) => `<button class="chip ${mode === k ? 'on' : ''}" data-act="budGrid" data-v="${k}">${l}</button>`).join('')}</div>
+      <div class="tbl-wrap"><table class="t"><thead>${head}</thead><tbody>${rows}</tbody></table></div>
+      <div class="hint">Đơn vị: ${App.unitName()}. Chạm vào ô để sửa. Cột tô màu là tháng báo cáo.</div>`;
+  }
+
+  function acctView(m) {
+    const B = m.budget; const ri = m.months.indexOf(m.reportMonth);
+    const head = '<tr><th>Tài khoản</th>' + m.months.map((mk, i) => `<th class="${i === ri ? 'cur' : ''}">${mLabel(mk)}</th>`).join('') + '<th>Tổng kỳ</th></tr>';
+    const auto = { main: 'Phần còn lại', savings: 'Tự động', gold: 'Tự động', paylater: 'Tự động', card: 'Tự động' };
+    const firstRole = {}; m.accounts.forEach((a) => { if (!firstRole[a.role]) firstRole[a.role] = a.name; });
+    const line = (label, vals, cls, editKey, total) => `<tr class="${cls || ''}"><td>${esc(label)}</td>${vals.map((v, i) => `<td class="${i === ri ? 'cur ' : ''}${editKey ? 'edit' : ''}" ${editKey ? `data-act="budSpecial" data-key="${esc(editKey)}" data-mk="${m.months[i]}"` : ''}>${unitFmt(v)}</td>`).join('')}<td>${total === false ? '' : unitFmt(vals.reduce((a, b) => a + b, 0))}</td></tr>`;
+    let rows = `<tr class="sec"><td colspan="${m.months.length + 2}">Thay đổi số dư trong tháng theo ngân sách</td></tr>`;
+    rows += line('Tổng thay đổi (thu – chi, cộng lại tiết kiệm & trả nợ)', B.totals.transfers, 'total');
+    m.accounts.forEach((a) => {
+      const isAuto = a === m.accounts.find((x) => x.name === B.mainAcc) || (firstRole[a.role] === a.name && auto[a.role]);
+      rows += line(a.name + (isAuto ? '' : ' ✎'), B.alloc[a.name], '', isAuto ? '' : E.SPECIAL.acct + a.name);
+    });
+    rows += line('Mua mới bằng thẻ tín dụng (số dương)', m.months.map((mk) => B.manual(E.SPECIAL.cardNew, mk)), '', E.SPECIAL.cardNew);
+    rows += line('Rút tiết kiệm về tài khoản chính (số dương)', m.months.map((mk) => B.manual(E.SPECIAL.withdraw, mk)), '', E.SPECIAL.withdraw);
+    rows += `<tr class="sec"><td colspan="${m.months.length + 2}">Số dư cuối tháng theo ngân sách</td></tr>`;
+    m.accounts.forEach((a) => { rows += line(a.name, B.budBal[a.name], '', '', false); });
+    rows += line('Tiền trong tài khoản', B.totals.cash, 'total', '', false);
+    rows += line('Đầu tư – vàng, cổ phiếu (giá vốn)', B.totals.invest, '', '', false);
+    rows += line('Hạn mức thẻ còn lại', B.totals.credit, '', '', false);
+    rows += line('Dư nợ thẻ & ví trả sau', B.totals.debt, '', '', false);
+    rows += line('Tiền thật sự còn lại (đã trừ dư nợ)', B.totals.trueCash, 'total', '', false);
+    rows += `<tr class="sec"><td colspan="${m.months.length + 2}">Số dư cuối tháng dự báo (thực tế + LE)</td></tr>`;
+    m.accounts.forEach((a) => { rows += line(a.name, B.leBal[a.name], '', '', false); });
+    return `<div class="tbl-wrap"><table class="t"><thead>${head}</thead><tbody>${rows}</tbody></table></div>
+      <div class="hint">Tài khoản chi tiêu chính nhận phần còn lại. Tài khoản tiết kiệm, vàng, ví trả sau, thẻ tín dụng được phân bổ tự động theo các hạng mục gửi tiết kiệm, đầu tư, trả nợ. Dòng có dấu ✎ nhập tay.</div>`;
+  }
+
+  // ------------------------------------------------------------ sửa ngân sách 1 hạng mục
+  function editItem(it, mk) {
+    const m = App.state.model; const B = m.budget; const i = m.months.indexOf(mk);
+    const cat = App.rows('Categories').find((c) => c.item === it);
+    const rule = B.rules[it] || '';
+    const ri = m.months.indexOf(m.reportMonth);
+    const canLE = i >= ri;
+    const ovr = B.override(it, mk);
+    const txs = m.transactions.filter((t) => t.item === it && t.pmk === mk).sort((a, b) => (a.date < b.date ? 1 : -1));
+    const manualVal = B.manual(it, mk);
+    App.sheet(`<h3>${esc(it)}<button class="icon-btn" data-close>${App.icon('x')}</button></h3>
+      <div class="hint" style="margin-top:0">${esc(cat ? cat.group : '')}, ${mLabel(mk)} (${m.status[i]})</div>
+      <form id="beForm">
+        <label class="field"><span>Cách lập ngân sách</span><select class="input" name="rule">${Object.entries(E.BUDGET_RULES).map(([k, l]) => `<option value="${k}" ${k === rule ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+        <div id="manBox" class="${rule ? 'hidden' : ''}">
+          <label class="field"><span>Ngân sách ${mLabel(mk)} (đồng, chi ghi số âm)</span><input class="input" name="amount" inputmode="decimal" value="${manualVal ? money(manualVal) : ''}" placeholder="Ví dụ: -200000*30"></label>
+          <label class="switch"><span>Áp dụng cho các tháng sau đến hết kỳ</span><input type="checkbox" name="fwd"></label>
+        </div>
+        ${rule ? `<div class="info-box">Ngân sách tháng này tính tự động: <b>${money(B.bud[it][i])}</b></div>` : ''}
+        ${canLE ? `<label class="field"><span>Dự báo phần còn lại tháng này (LE, để trống = tự động)</span><input class="input" name="le" inputmode="decimal" value="${ovr === null ? '' : money(ovr)}" placeholder="Tự động: ${money(B.le[it][i])}"></label>
+          <div class="hint">Tự động = ${B.leRules[it] ? 'theo quy tắc hạng mục' : 'ngân sách trừ phần thực tế đã phát sinh'}. Tổng dự báo = thực tế + LE.</div>` : ''}
+        <div class="card" style="margin-top:12px"><div class="kv"><div class="k">Ngân sách</div><div class="v">${money(B.bud[it][i])}</div><div class="k">Thực tế</div><div class="v">${money(B.act[it][i])}</div><div class="k">Còn dự kiến (LE)</div><div class="v">${money(B.le[it][i])}</div><div class="k"><b>Tổng dự báo</b></div><div class="v">${money(B.tot[it][i])}</div></div></div>
+        <div class="err-box hidden"></div>
+        <div class="btns"><button type="submit" class="btn pri">Lưu</button></div>
+      </form>
+      ${txs.length ? `<div class="section"><h2>Giao dịch trong kỳ <small>${txs.length}</small></h2><div class="list">${txs.slice(0, 30).map((t) => `<div class="li" data-act="editTx" data-id="${esc(t.id)}"><div class="grow"><div class="t">${esc(t.content || t.item)}</div><div class="d">${App.dLabel(t.date)} – ${esc(t.account)}</div></div><div class="amt ${sgnCls(t.signed)}">${money(t.signed)}</div></div>`).join('')}</div></div>` : ''}`, (sh) => {
+      sh.querySelector('[data-close]').onclick = () => App.closeSheet();
+      const form = sh.querySelector('#beForm');
+      form.rule.addEventListener('change', () => sh.querySelector('#manBox').classList.toggle('hidden', !!form.rule.value));
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const ops = [];
+        const eb = sh.querySelector('.err-box');
+        if (cat && (cat.budget_rule || '') !== form.rule.value) ops.push({ op: 'save', table: 'Categories', rows: [Object.assign({}, cat, { budget_rule: form.rule.value })] });
+        if (!form.rule.value) {
+          const v = form.amount.value.trim() === '' ? 0 : App.parseMoney(form.amount.value);
+          if (isNaN(v)) { eb.textContent = 'Số ngân sách không hợp lệ'; eb.classList.remove('hidden'); return; }
+          const months = form.fwd.checked ? m.months.slice(i) : [mk];
+          const saves = [], dels = [];
+          months.forEach((mm) => { const id = it + '|' + mm; if (v) saves.push({ id, item: it, month: mm, amount: v }); else if (App.rows('Budget').some((r) => r.id === id)) dels.push(id); });
+          if (saves.length) ops.push({ op: 'save', table: 'Budget', rows: saves });
+          if (dels.length) ops.push({ op: 'remove', table: 'Budget', ids: dels });
+        }
+        if (canLE) {
+          const id = it + '|' + mk; const s = form.le.value.trim();
+          if (s === '') { if (App.rows('Forecast').some((r) => r.id === id)) ops.push({ op: 'remove', table: 'Forecast', ids: [id] }); }
+          else { const v = App.parseMoney(s); if (isNaN(v)) { eb.textContent = 'Số dự báo không hợp lệ'; eb.classList.remove('hidden'); return; } ops.push({ op: 'save', table: 'Forecast', rows: [{ id, item: it, month: mk, amount: v }] }); }
+        }
+        App.commit(ops); App.closeSheet(); App.toast('Đã lưu ngân sách');
+      });
+    });
+  }
+
+  Object.assign(App.actions, {
+    budView: (el) => { App.ui.budgetView = el.dataset.v; App.saveUI(); App.render(); },
+    budMonth: (el) => { App.ui.budgetMonth = el.dataset.mk; App.saveUI(); App.render(); },
+    budGrid: (el) => { App.ui.budGridMode = el.dataset.v; App.saveUI(); App.render(); },
+    budAll: (el) => { App.ui.budShowAll = el.checked; App.saveUI(); App.render(); },
+    budEdit: (el) => {
+      if (App.ui.budgetView === 'grid' && App.ui.budGridMode === 'le') {
+        const m = App.state.model; if (m.months.indexOf(el.dataset.mk) < m.months.indexOf(m.reportMonth)) { App.toast('Tháng đã qua: dự báo = thực tế'); return; }
+      }
+      editItem(el.dataset.it, el.dataset.mk);
+    },
+    budSpecial: (el) => {
+      const key = el.dataset.key, mk = el.dataset.mk; const m = App.state.model;
+      const label = key === E.SPECIAL.cardNew ? 'Mua mới bằng thẻ tín dụng' : key === E.SPECIAL.withdraw ? 'Rút tiết kiệm về tài khoản chính' : 'Thay đổi số dư: ' + key.slice(E.SPECIAL.acct.length);
+      App.formSheet({
+        title: label, values: { amount: m.budget.manual(key, mk) || '' },
+        fields: [{ k: 'amount', label: 'Số tiền ' + mLabel(mk), type: 'money' }, { k: 'fwd', label: 'Áp dụng cho các tháng sau', type: 'check' }],
+        onSave: (d) => {
+          const months = d.fwd ? m.months.slice(m.months.indexOf(mk)) : [mk];
+          const v = d.amount === '' ? 0 : d.amount;
+          const saves = months.filter(() => v).map((mm) => ({ id: key + '|' + mm, item: key, month: mm, amount: v }));
+          const dels = v ? [] : months.map((mm) => key + '|' + mm).filter((id) => App.rows('Budget').some((r) => r.id === id));
+          App.commit([{ op: 'save', table: 'Budget', rows: saves }, { op: 'remove', table: 'Budget', ids: dels }]);
+        },
+      });
+    },
+  });
+})();

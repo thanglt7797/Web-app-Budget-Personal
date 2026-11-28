@@ -1,1 +1,141 @@
-# Web-app-Budget-Personal
+# Kế hoạch tài chính cá nhân – Web app mobile
+
+Phiên bản web app (tối ưu cho điện thoại) của file Excel **My Budget Planning** – bản 1.1: thêm tài sản USD, giá USD chợ đen / vàng / cổ phiếu tự cập nhật mỗi ngày, lệnh mua bán tự ghi vào tài sản. Toàn bộ 7 sheet và công thức của file được chuyển thành ứng dụng; dữ liệu của từng người dùng lưu trên **Google Sheet**, mã nguồn để trên **GitHub**, chạy trên **Vercel**.
+
+```
+Điện thoại / trình duyệt ──► Vercel (web tĩnh + hàm /api/gas) ──► Google Apps Script ──► Google Sheet
+```
+
+- Không cần cài thư viện, không cần build: Vercel phục vụ thẳng các file tĩnh và 1 hàm Node (`api/gas.js`).
+- Mọi phép tính (ngân sách, dự báo LE, dòng tiền, thuế, BHXH…) chạy trên máy người dùng bằng `assets/engine.js`, nên app phản hồi tức thì; Google Sheet chỉ là nơi lưu.
+- Có đăng ký / đăng nhập; mỗi dòng dữ liệu gắn `user_id`, người này không xem được dữ liệu người khác.
+
+---
+
+## 1. Cấu trúc thư mục
+
+| Đường dẫn | Nội dung |
+|---|---|
+| `index.html`, `manifest.webmanifest` | Trang app, cài được lên màn hình chính điện thoại (PWA) |
+| `assets/engine.js` | Bộ máy tính toán thay cho công thức Excel |
+| `assets/view-*.js` | Các màn hình: Tổng quan, Giao dịch, Ngân sách, Dòng tiền, Kế hoạch, Tài sản & nợ, Thiết lập |
+| `assets/core.js`, `assets/api.js` | Trạng thái, đồng bộ dữ liệu, kết nối máy chủ |
+| `assets/config.js` | Cấu hình phía trình duyệt (thường không cần sửa) |
+| `assets/demo-data.json` | Dữ liệu mẫu trích từ file Excel (866 giao dịch…) |
+| `api/gas.js` | Hàm Vercel chuyển tiếp yêu cầu tới Google Apps Script (đọc biến `GAS_URL`) |
+| `apps-script/Code.gs` | Mã backend dán vào Google Apps Script của file Google Sheet |
+| `data-template/Budget_Data_Template.xlsx` | File mẫu để tạo Google Sheet lưu dữ liệu |
+| `tests/` | Kiểm thử: đối chiếu số liệu với Excel, kiểm thử backend |
+
+---
+
+## 2. Triển khai (khoảng 15 phút)
+
+### Bước 1 – Tạo Google Sheet lưu dữ liệu
+1. Tải `data-template/Budget_Data_Template.xlsx` lên Google Drive.
+2. Mở bằng Google Sheets → **Tệp → Lưu dưới dạng Google Trang tính**. Dùng bản Google Trang tính này từ đây về sau.
+
+### Bước 2 – Gắn Apps Script (đường dẫn kết nối)
+1. Trong file Google Sheet: **Tiện ích mở rộng → Apps Script**.
+2. Xóa mã mặc định, dán toàn bộ nội dung `apps-script/Code.gs` → **Lưu**.
+3. (Tùy chọn) Bánh răng *Cài đặt dự án* → bật “Hiển thị tệp kê khai appsscript.json” và dán nội dung `apps-script/appsscript.json`.
+4. Chọn hàm **setup** → **Chạy** → cấp quyền cho tài khoản Google của bạn (Google sẽ hỏi quyền sửa bảng tính, kết nối dịch vụ bên ngoài để lấy giá, và chạy theo lịch). Hàm này tạo đủ các sheet, **cài lịch cập nhật giá mỗi ngày lúc ~9h và ~16h** và lấy giá lần đầu.
+   - Kiểm tra nguồn giá: chọn hàm **testMarketSources** → Chạy → xem *Nhật ký thực thi* (phải thấy giá USD chợ đen, SJC, FPT…).
+5. **Triển khai → Tùy chọn triển khai mới → Loại: Ứng dụng web**
+   - Thực thi với tư cách: **Tôi**
+   - Người có quyền truy cập: **Bất kỳ ai**
+6. Bấm Triển khai, copy **URL ứng dụng web** dạng `https://script.google.com/macros/s/XXXX/exec`. Đây là đường dẫn cần cấu hình cho web app.
+
+> Kiểm tra nhanh: mở URL đó trên trình duyệt, thấy `{"ok":true,"app":"My Budget Planning API",…}` là được.
+
+### Bước 3 – Đưa mã lên GitHub
+Giải nén file zip, rồi:
+```bash
+cd my-budget-webapp
+git init && git add . && git commit -m "Web app kế hoạch tài chính"
+git branch -M main
+git remote add origin https://github.com/<tài-khoản>/<tên-repo>.git
+git push -u origin main
+```
+(Hoặc trên github.com: tạo repo mới → *Add file → Upload files* → kéo toàn bộ nội dung thư mục vào.)
+
+### Bước 4 – Deploy trên Vercel
+1. vercel.com → **Add New → Project** → chọn repo vừa tạo.
+2. Framework Preset: **Other**. Build Command / Output Directory: để trống.
+3. **Environment Variables**: thêm `GAS_URL` = URL `/exec` ở Bước 2.
+4. **Deploy**. Mở link `https://<tên>.vercel.app` trên điện thoại → Đăng ký → chọn “Dữ liệu trống” hoặc “Nạp dữ liệu mẫu”.
+5. Trên điện thoại: Safari → Chia sẻ → *Thêm vào MH chính* (iPhone) hoặc Chrome → *Cài đặt ứng dụng* (Android).
+
+**Đổi sang Google Sheet khác sau này:** tạo Google Sheet mới theo Bước 1–2, rồi sửa `GAS_URL` trên Vercel (Settings → Environment Variables → Redeploy). Không cần redeploy cũng được: trong app mở **Thêm → Nơi lưu dữ liệu** (hoặc “Cấu hình kết nối” ở màn hình đăng nhập), dán link `/exec` mới – link này lưu trên từng thiết bị.
+
+**Khi sửa `Code.gs`:** Triển khai → Quản lý các bản triển khai → bút chì → Phiên bản: *Phiên bản mới* → Triển khai (giữ nguyên URL).
+
+### Nâng cấp từ bản 1.0 (đã deploy trước đó)
+1. Ghi đè toàn bộ thư mục mã trên GitHub bằng bản mới → Vercel tự deploy lại.
+2. Trong Apps Script: dán đè `Code.gs` mới → Lưu → chạy **setup** một lần (cấp thêm quyền lấy giá, cài lịch chạy; dữ liệu cũ giữ nguyên, các cột mới tự được thêm).
+3. Triển khai → Quản lý các bản triển khai → bút chì → *Phiên bản mới* → Triển khai. URL `/exec` không đổi nên không cần sửa Vercel.
+
+### Chạy thử không cần cài đặt
+Trên màn hình đăng nhập → **Cấu hình kết nối → Dùng thử trên máy**: dữ liệu lưu trong trình duyệt, xem được toàn bộ tính năng với dữ liệu mẫu. Chạy cục bộ: `python3 -m http.server 8000` rồi mở `http://localhost:8000`.
+
+---
+
+## 3. Tính năng – đối chiếu với file Excel
+
+| Sheet Excel | Trong app | Ghi chú |
+|---|---|---|
+| **Tổng quan** | Tab *Tổng quan* | 6 chỉ số đầu trang; số dư theo tài khoản đến ngày bất kỳ + đối chiếu với app ngân hàng (Khớp/Lệch); bảng 16 tháng dự báo vs ngân sách + biểu đồ; cầu nối tiền đầu kỳ → cuối kỳ; tài sản ròng, thẻ tín dụng, ai đang nợ mình; chi tiết thu chi theo hạng mục với chọn Từ tháng / Đến tháng, % chênh và đánh giá Tốt hơn / Kém hơn |
+| **Nhật ký giao dịch** | Tab *Giao dịch* + nút **+** | Đủ các cột tính: năm/tháng, kỳ tính lương (lương về cuối tháng tính cho tháng sau), thứ, phân loại, dòng tiền ±, tính vào thu/chi, số dư lũy kế từng tài khoản, loại tài sản. Lọc theo tháng, tài khoản, nhóm, chiều; tìm kiếm; tổng như SUBTOTAL; xuất CSV; chuyển khoản nội bộ tạo 2 bút toán; ô số tiền nhận phép tính (120k*21, 1,5tr) |
+| **Ngân sách** | Tab *Ngân sách* | A. Ngân sách 16 tháng (nhập số hoặc phép tính, chép cho các tháng sau); hạng mục tự động: lương, thưởng, hoàn thuế từ Kế hoạch, tiền lãi = số dư tiết kiệm × lãi suất/12, gửi tiết kiệm % tháng lẻ/chẵn, mua vàng %. B. Dự báo LE = thực tế + phần còn lại, cho phép nhập tay dự báo; quy tắc tháng hiện tại: thu hết công nợ, trả hết thẻ, ví trả sau, lịch trả góp. Phân bổ theo tài khoản, mua mới bằng thẻ, rút tiết kiệm, số dư cuối tháng theo ngân sách và theo dự báo |
+| **Dòng tiền** | Thêm → *Dòng tiền* | Cột tháng gốc + 16 tháng; số dư đầu/cuối từng tài khoản; thu chi theo nhóm/hạng mục (mở rộng được); so với ngân sách; lũy kế đến tháng báo cáo và cả kỳ; hạn mức thẻ đã dùng; tài sản ròng theo lớp; các dòng kiểm tra “phải bằng 0”; khối số thực tế |
+| **Kế hoạch** | Thêm → *Kế hoạch* | Lương & thuế TNCN theo tháng (lũy tiến/cố định 10%, BHXH-BHYT-BHTN có trần, giảm trừ gia cảnh, thưởng, việc phụ), quyết toán năm và hoàn thuế, bình quân tháng; BHXH một lần (hệ số trượt giá, quy đổi năm trước/sau 2014); mục tiêu tài chính dài hạn 15 năm |
+| **Tài sản & nợ** | Thêm → *Tài sản & nợ* | Thẻ tín dụng: hạn mức, trả góp (+1 kỳ đã trả), cần trả kỳ này; công nợ từng người + chi tiết giao dịch + ghi nhanh khoản thu lại; **Đầu tư & USD**: giá thị trường hôm nay, nút Mua / Bán, danh mục với giá vốn bình quân, lãi/lỗ chưa bán và đã chốt, giá cuối tháng (tự động + nhập tay), số lượng nắm giữ, giá trị – vốn – lãi lỗ theo lớp tài sản |
+| **Thiết lập** | Thêm → *Thiết lập* | Tài khoản & ví (vai trò, hạn mức, lãi suất), danh mục thu chi (đổi tên tự cập nhật giao dịch), kỳ kế hoạch & tháng báo cáo, thuế TNCN + biểu thuế, bảo hiểm, kỳ tính lương, tỷ lệ để dành, hệ số trượt giá; sao lưu / khôi phục JSON, nạp dữ liệu mẫu |
+
+**Độ chính xác:** với dữ liệu mẫu, bộ máy tính toán được đối chiếu với **12.305 ô** của file Excel (Ngân sách, Dòng tiền, Kế hoạch, Tài sản & nợ, Tổng quan, Nhật ký) – tất cả khớp. Chạy `node tests/engine.test.js` để kiểm tra lại các chỉ tiêu chính.
+
+### USD và giá tự động mỗi ngày (bản 1.1)
+- **Lớp tài sản mới “Ngoại tệ”** và tài khoản *Tài khoản ngoại tệ (USD)*. USD được định giá theo **giá chợ đen mua vào** (số tiền nhận được nếu bán ngay); vàng theo giá mua vào; cổ phiếu/ETF theo giá đóng cửa gần nhất.
+- **Apps Script tự lấy giá mỗi ngày ~9h và ~16h** và ghi vào sheet `MarketPrices` (giá mới nhất) và `MarketHistory` (mỗi mã 1 dòng / ngày):
+  - USD chợ đen mua vào / bán ra, vàng miếng SJC, vàng nhẫn: nguồn chính *tygiausd.org*, dự phòng *chogia.vn* (USD) và *sjc.com.vn* (SJC).
+  - Cổ phiếu / ETF có trong danh mục của bất kỳ người dùng nào (bật “Tự động cập nhật giá”): nguồn *KBS*, dự phòng *Vietcap*, *VNDirect*. Giá lệch bất thường (> 3 lần so với lần trước) bị bỏ qua.
+  - Trong app: Tài sản & nợ → Đầu tư & USD → **Cập nhật ngay** (giới hạn 5 phút/lần). App cũng tự yêu cầu cập nhật khi mở nếu giá đã cũ hơn 20 giờ.
+- **Mua / bán tự ghi vào tài sản:** khi nhập lệnh Mua hoặc Bán và chọn *Tài khoản tiền*, app tự ghi 2 giao dịch “Chuyển tiền nội bộ / Mua / bán tài sản” vào Nhật ký (tiền ra khỏi tài khoản thanh toán, vào tài khoản USD/vàng/chứng khoán, hoặc ngược lại khi bán). Số dư tiền, giá vốn, số lượng nắm giữ, giá trị thị trường, tài sản ròng và các dòng kiểm tra đều cập nhật ngay. Sửa / xóa lệnh thì 2 giao dịch đi kèm được sửa / xóa theo; chạm vào giao dịch tự động trong Nhật ký sẽ mở lệnh gốc. Bán quá số đang giữ bị chặn.
+- **Giá cuối tháng:** mã bật tự động lấy giá cuối mỗi tháng từ lịch sử hằng ngày; giá nhập tay luôn được ưu tiên (xóa giá nhập tay để quay về giá tự động).
+- Các nguồn giá là trang công khai, không phải API chính thức – nếu một trang đổi giao diện, app báo lỗi ở mã đó (không ghi giá sai) và vẫn dùng giá gần nhất; có thể nhập giá tay trong lúc chờ sửa nguồn trong `Code.gs` (các hàm `fetchFxGold_`, `fetchStock_`).
+
+### Các điểm khác với file Excel (có chủ đích)
+1. **Khoản đầu tư bị trừ hai lần trong file gốc.** Dòng “Tổng thay đổi số dư” của sheet Ngân sách cộng lại các khoản chuyển nội bộ (gửi tiết kiệm, trả thẻ, trả góp, ví trả sau) nhưng quên khoản *Đầu tư (vàng, cổ phiếu)*, trong khi tài khoản vàng vẫn được cộng khoản này → tài khoản chính bị trừ 2 lần (≈ 29,8 tr ngân sách và 26,5 tr dự báo trên 16 tháng của dữ liệu mẫu). App mặc định đã sửa; muốn ra đúng số Excel gốc: Thiết lập → *Cách phân bổ khoản đầu tư* → tắt.
+2. **Trả góp** nhập theo *số kỳ đã trả* thay cho lưới đánh dấu từng kỳ; số còn lại, trả góp tháng này và lịch dự báo tính như Excel.
+3. Các ô Excel được nhập tay riêng cho tháng hiện tại (thu hết công nợ, trả hết thẻ…) thành **quy tắc dự báo** của hạng mục, tự chạy theo tháng báo cáo mỗi tháng.
+4. Kỳ kế hoạch, số tháng, tài khoản, danh mục đều cấu hình được (Excel cố định 16 tháng từ T9/2026).
+
+---
+
+## 4. Dữ liệu trên Google Sheet
+
+Mỗi bảng là một sheet; dòng 1 là tên cột (không đổi tên), cột `user_id` và `updated_at` do app ghi. Sheet **Hướng dẫn** trong file mẫu mô tả từng cột kèm ví dụ.
+
+| Sheet | Nội dung |
+|---|---|
+| Users, Sessions | Tài khoản đăng nhập (mật khẩu băm SHA-256 + salt), phiên 30 ngày |
+| Accounts, Categories, Settings, InflationCoef | Thiết lập |
+| Transactions | Nhật ký giao dịch |
+| Budget, Forecast | Ngân sách và dự báo LE nhập tay |
+| IncomePlan, PlanMonthly, InsuranceHistory, LongTerm | Kế hoạch |
+| Installments, Instruments, Prices, Trades | Tài sản & nợ (Instruments có thêm `kind`, `auto_price`; Trades có thêm `cash_account`) |
+| MarketPrices, MarketHistory | Giá thị trường dùng chung (Apps Script tự ghi mỗi ngày) |
+
+Ghi dữ liệu: app cập nhật ngay trên máy rồi đồng bộ lên Google Sheet ở nền (chấm tròn góc phải: xanh = đã lưu, vàng = đang lưu, đỏ = lỗi, chạm để thử lại). Nếu mất mạng, thay đổi được giữ lại và gửi khi có mạng. Nếu máy chủ từ chối cùng một thay đổi 3 lần, app bỏ qua thay đổi đó (có thông báo) và tải lại dữ liệu để không chặn các thay đổi khác. Mở lại app sau hơn 5 phút sẽ tự tải dữ liệu mới (khi dùng trên nhiều thiết bị). Đăng xuất sẽ xóa dữ liệu lưu tạm trên máy.
+
+**Bảo mật:** chỉ chia sẻ link web app; không chia sẻ file Google Sheet. Web App chạy với quyền của bạn nên người dùng không cần tài khoản Google. Đăng nhập sai 10 lần bị khóa 15 phút.
+
+---
+
+## 5. Kiểm thử
+```bash
+node tests/engine.test.js   # đối chiếu số liệu với Excel
+node tests/gas.test.js      # backend Code.gs trên Google Sheet giả lập: đăng ký, đăng nhập, phân quyền theo user, lưu/xóa,
+                            # lấy giá USD/vàng/cổ phiếu (dữ liệu mẫu), nguồn dự phòng, chống ghi trùng, giới hạn tần suất
+```
+Yêu cầu Node 18 trở lên. Không có thư viện phụ thuộc.
