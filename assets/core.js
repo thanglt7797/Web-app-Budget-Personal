@@ -207,8 +207,10 @@
   };
   App.modelForYear = (y) => E.compute(withYear(y));
   App.setYear = (y) => { const r = App.yearRange(); App.ui.year = Math.max(r.min, Math.min(r.max, y)); App.saveUI(); App.recompute(); App.render(); };
+  App.nowMonth = () => (App.state.modelNow || App.state.model).reportMonth;
   App.fcNote = (m) => {
-    const F = m.budget.forecast || {};
+    const F = m.budget.forecast || {}; const now = App.nowMonth(); const last = m.months[m.months.length - 1];
+    if (last < now) return `<div class="fc-note">Năm ${last.slice(0, 4)} đã qua: toàn bộ là <b>số thực tế</b>.</div>`;
     const how = F.method === 'avg3' ? `trung bình thực tế ${F.months.length} tháng gần nhất (${F.months.slice().reverse().map(mShort).join(', ')})` : 'ngân sách đã lập';
     const warn = F.requested === 'avg3' && F.method !== 'avg3' ? ' (chưa đủ dữ liệu thực tế nên tạm theo ngân sách)' : '';
     return `<div class="fc-note">Các tháng tới dự báo theo <b>${how}</b>${warn}. <button type="button" class="linkbtn" data-act="fcMethod">Đổi</button></div>`;
