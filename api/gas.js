@@ -29,6 +29,13 @@ function readBody(req) {
   });
 }
 
+// Tóm tắt trang HTML lỗi của Google (tiêu đề + đoạn chữ đầu), bỏ mọi đường link
+function htmlHint(html) {
+  const title = (String(html).match(/<title[^>]*>([^<]*)<\/title>/i) || [])[1] || '';
+  const text = String(html).replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim();
+  return (title + ' | ' + text).slice(0, 300);
+}
+
 function send(res, obj) { res.status(200).send(JSON.stringify(obj)); }
 
 async function handler(req, res) {
@@ -44,7 +51,7 @@ async function handler(req, res) {
         const r = await fetch(target, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: '{"action":"ping"}', redirect: 'follow' });
         const t = await r.text();
         let j = null; try { j = JSON.parse(t); } catch (e) { /* không phải JSON */ }
-        out.gas = j ? { ok: !!j.ok, version: j.version || '', sheet: j.sheet || '', error: j.ok ? undefined : j.error } : { ok: false, error: 'Apps Script trả về không phải JSON (status ' + r.status + ')' };
+        out.gas = j ? { ok: !!j.ok, version: j.version || '', sheet: j.sheet || '', error: j.ok ? undefined : j.error } : { ok: false, error: 'Apps Script trả về không phải JSON (status ' + r.status + ')', host: (r.url || '').split('/')[2] || '', hint: htmlHint(t) };
       } catch (e) { out.gas = { ok: false, error: 'Lỗi mạng: ' + (e && e.message) }; }
     }
     send(res, out); return;
@@ -72,7 +79,7 @@ async function handler(req, res) {
     });
     const text = await r.text();
     if (!text.trim().startsWith('{')) {
-      console.error('[gas] Apps Script trả về không phải JSON', { action, status: r.status, url: r.url.replace(/\/s\/[^/]+/, '/s/***'), head: text.slice(0, 300) });
+      console.error('[gas] Apps Script trả về không phải JSON', { action, status: r.status, host: (r.url || '').split('/')[2], hint: htmlHint(text) });
       send(res, { ok: false, code: 'GAS_HTML', error: 'Máy chủ dữ liệu chưa sẵn sàng.' });
       return;
     }
