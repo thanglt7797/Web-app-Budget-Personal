@@ -279,6 +279,7 @@ details.fold[open] > summary::after { content: "－"; }
 .linkbtn { background: none; border: 0; padding: 0 2px; color: var(--green); font-weight: 700; font-size: inherit; cursor: pointer; text-decoration: underline; }
 .plan-bar { display: flex; gap: 10px; align-items: center; margin: -4px 0 12px; flex-wrap: wrap; }
 .plan-bar .fc-note { margin: 0; }
+.plan-bar > .grow { flex: 1 1 240px; min-width: 0; }
 
 /* =================================================================== điều hướng bên (máy tính, iPad ngang) */
 .sidenav { display: none; }
@@ -426,3 +427,11 @@ details.fold[open] > summary::after { content: "－"; }
 .imp-res.err > b { color: var(--red); }
 .imp-res.warn { background: var(--brass-soft); border-color: transparent; }
 @media (max-width: 420px) { .imp-btn span { display: none; } .imp-btn svg { margin-right: 0; } }
+
+/* điện thoại nhỏ: tiêu đề có chọn năm xuống 2 dòng, ô tổng 2×2 */
+@media (max-width: 480px) {
+  .topbar.yr { flex-wrap: wrap; row-gap: 6px; }
+  .topbar.yr h1 { flex: 1 1 calc(100% - 56px); }
+  .topbar.yr .sync { margin-left: auto; }
+  .totals-strip { display: grid; grid-template-columns: 1fr 1fr; }
+}

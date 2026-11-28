@@ -437,7 +437,7 @@
   App.tabbar = (r) => `<div class="tabbar"><nav>${TABS.map(([k, l, ic]) => k === 'add'
     ? `<a href="#" class="add" data-act="newTx" aria-label="Thêm giao dịch">${App.icon(ic)}</a>`
     : `<a href="#/${k}" class="${r === k || (k === 'more' && MORE_ROUTES.includes(r)) ? 'on' : ''}">${App.icon(ic)}<span>${l}</span></a>`).join('')}</nav></div>`;
-  App.topbar = (title, sub, opts) => `<header class="topbar">${opts && opts.back ? `<button class="icon-btn" data-act="back" aria-label="Quay lại">${App.icon('back')}</button>` : ''}
+  App.topbar = (title, sub, opts) => `<header class="topbar${opts && opts.year ? ' yr' : ''}">${opts && opts.back ? `<button class="icon-btn" data-act="back" aria-label="Quay lại">${App.icon('back')}</button>` : ''}
     <h1>${esc(title)}${sub ? `<span class="sub">${sub}</span>` : ''}</h1>${opts && opts.right ? opts.right : ''}
     ${opts && opts.year ? App.yearNav() : ''}${opts && opts.unit ? `<button class="chip" data-act="cycleUnit" title="Đổi đơn vị hiển thị">${esc(unitName())}</button>` : ''}
     <span class="sync" data-act="retrySync" role="button" aria-label="Trạng thái lưu"></span></header>`;
