@@ -80,6 +80,18 @@ try {
   const L4 = await api({ action: 'load', token: A });
   ok(L4.tables.Transactions.find((t) => t.id === sample.id).amount === 777 && !L4.tables.Transactions.some((t) => t.id === 'live_evil_0'), 'sửa và xoá giao dịch');
   // giới hạn
+  // sổ tiết kiệm (Apps Script 1.4.0)
+  if (L1.tables.Deposits) {
+    const dep = { id: 'live_dep', name: 'Sổ thử =1+1', bank: 'ACB', account: 'Tài khoản tiết kiệm', principal: 100000000, open_date: '2026-06-15', term_months: 6, rate: 0.055, payout: 'end', on_maturity: 'renew_all', to_account: 'Tài khoản A (chi tiêu)', early_rate: 0.001, status: 'open', paid_until: '', close_date: '', note: '' };
+    ok((await api({ action: 'batch', token: A, ops: [{ op: 'save', table: 'Deposits', rows: [dep] }] })).ok, 'lưu sổ tiết kiệm');
+    const D1 = (await api({ action: 'load', token: A })).tables.Deposits.find((d) => d.id === 'live_dep') || {};
+    ok(D1.principal === 100000000 && D1.rate === 0.055 && D1.term_months === 6 && D1.open_date === '2026-06-15' && D1.name === dep.name, 'đọc lại sổ tiết kiệm đúng kiểu số / ngày / tên dạng công thức');
+    ok((await api({ action: 'load', token: B })).tables.Deposits.length === 0, 'B không thấy sổ tiết kiệm của A');
+    ok((await api({ action: 'batch', token: A, ops: [{ op: 'save', table: 'Deposits', rows: [Object.assign({}, dep, { status: 'closed', close_date: '2026-11-20', paid_until: '2026-11-20' })] }] })).ok, 'tất toán sổ');
+    const D2 = (await api({ action: 'load', token: A })).tables.Deposits.find((d) => d.id === 'live_dep') || {};
+    ok(D2.status === 'closed' && D2.close_date === '2026-11-20', 'cập nhật trạng thái sổ');
+    ok((await api({ action: 'batch', token: A, ops: [{ op: 'remove', table: 'Deposits', ids: ['live_dep'] }] })).ok && !(await api({ action: 'load', token: A })).tables.Deposits.length, 'xoá sổ tiết kiệm');
+  } else ok(!process.env.EXPECT_DEPOSITS, 'máy chủ có bảng Deposits');
   ok(!(await api({ action: 'save', token: A, table: 'Users', rows: [{ id: 'x' }] })).ok, 'không ghi được bảng Users');
   ok(!(await api({ action: 'batch', token: A, ops: Array.from({ length: 41 }, () => ({ op: 'save', table: 'Budget', rows: [] })) })).ok, 'giới hạn số thao tác / lần');
   // giá thị trường
