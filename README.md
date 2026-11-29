@@ -105,6 +105,13 @@ Chạy cục bộ: `python3 -m http.server 8000`, mở `http://localhost:8000`, 
 - **Giá cuối tháng:** mã bật tự động lấy giá cuối mỗi tháng từ lịch sử hằng ngày; giá nhập tay luôn được ưu tiên (xóa giá nhập tay để quay về giá tự động).
 - Các nguồn giá là trang công khai, không phải API chính thức – nếu một trang đổi giao diện, app báo lỗi ở mã đó (không ghi giá sai) và vẫn dùng giá gần nhất; có thể nhập giá tay trong lúc chờ sửa nguồn trong `Code.gs` (các hàm `fetchFxGold_`, `fetchStock_`).
 
+### Sổ tiết kiệm ngân hàng (bản 1.4 – cần Apps Script 1.4.0)
+- Tài sản & nợ → **Tiết kiệm**: từng sổ với ngân hàng, tiền gốc, ngày gửi, kỳ hạn, lãi suất, cách nhận lãi (cuối kỳ / hằng tháng), khi đáo hạn (tái tục gốc + lãi / tái tục gốc, rút lãi / tất toán), tài khoản giữ sổ và tài khoản nhận tiền, lãi rút trước hạn.
+- Lãi = gốc × lãi suất năm × số ngày thực tế / 365. App hiện lãi dự thu đến hôm nay, ngày đáo hạn, lịch nhận lãi và gốc 12 tháng tới.
+- Hạng mục **Tiền lãi** (quy tắc tự động) lấy theo lịch đáo hạn thật của các sổ, cộng phần số dư không kỳ hạn × lãi suất của tài khoản tiết kiệm. Dự báo số dư tài khoản tính cả lãi nhập gốc và tiền tất toán chuyển về.
+- Khi đến hạn, Tổng quan và tab Tiết kiệm hiện nhắc; bấm **Xác nhận** để app ghi giao dịch tiền lãi và chuyển tiền tất toán (mã giao dịch cố định, không ghi trùng), cập nhật sổ (tái tục hoặc đóng). Tất toán trước hạn gợi ý lãi không kỳ hạn, sửa được theo số ngân hàng trả.
+- Dữ liệu ở sheet `Deposits` (tự tạo khi Apps Script 1.4.0 chạy lần đầu). Với Apps Script cũ, tab Tiết kiệm báo chưa hỗ trợ.
+
 ### Các điểm khác với file Excel (có chủ đích)
 1. **Khoản đầu tư bị trừ hai lần trong file gốc.** Dòng “Tổng thay đổi số dư” của sheet Ngân sách cộng lại các khoản chuyển nội bộ (gửi tiết kiệm, trả thẻ, trả góp, ví trả sau) nhưng quên khoản *Đầu tư (vàng, cổ phiếu)*, trong khi tài khoản vàng vẫn được cộng khoản này → tài khoản chính bị trừ 2 lần (≈ 29,8 tr ngân sách và 26,5 tr dự báo trên 16 tháng của dữ liệu mẫu). App mặc định đã sửa; muốn ra đúng số Excel gốc: Thiết lập → *Cách phân bổ khoản đầu tư* → tắt.
 2. **Trả góp** nhập theo *số kỳ đã trả* thay cho lưới đánh dấu từng kỳ; số còn lại, trả góp tháng này và lịch dự báo tính như Excel.
@@ -124,6 +131,7 @@ Mỗi bảng là một sheet; dòng 1 là tên cột (không đổi tên), cột
 | Transactions | Nhật ký giao dịch |
 | Budget, Forecast | Ngân sách và dự báo LE nhập tay |
 | IncomePlan, PlanMonthly, InsuranceHistory, LongTerm | Kế hoạch |
+| Deposits | Sổ tiết kiệm |
 | Installments, Instruments, Prices, Trades | Tài sản & nợ (Instruments có thêm `kind`, `auto_price`; Trades có thêm `cash_account`) |
 | MarketPrices, MarketHistory | Giá thị trường dùng chung (Apps Script tự ghi mỗi ngày) |
 

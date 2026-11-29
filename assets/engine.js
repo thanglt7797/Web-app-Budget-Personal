@@ -137,6 +137,82 @@
     return fmtUTC(t);
   }
   function todayStr() { return normDate(new Date()); }
+
+  // ================================================================ SỔ TIẾT KIỆM
+  // Lãi = gốc × lãi suất năm × số ngày thực tế / 365 (cách tính phổ biến của ngân hàng Việt Nam).
+  const addMonthsDate = (s, n) => {
+    const [y, m, d] = s.split('-').map(Number); const idx = y * 12 + (m - 1) + n;
+    const ny = Math.floor(idx / 12), nm = (idx % 12) + 1; return ny + '-' + pad(nm) + '-' + pad(Math.min(d, daysInMonth(ny, nm)));
+  };
+  const daysBetween = (a, b) => Math.round((dUTC(b) - dUTC(a)) / 86400000);
+  const PAYOUTS = { end: 'Lãi cuối kỳ', monthly: 'Lãi hằng tháng' };
+  const MATURITY = { renew_all: 'Tái tục gốc + lãi', renew_principal: 'Tái tục gốc, rút lãi', close: 'Tất toán, rút cả gốc và lãi' };
+  function normDeposit(r) {
+    const d = Object.assign({}, r);
+    d.principal = num(r.principal); d.term_months = Math.round(num(r.term_months)); d.rate = num(r.rate); d.early_rate = isBlank(r.early_rate) ? 0.001 : num(r.early_rate);
+    d.open_date = r.open_date ? normDate(r.open_date) : ''; d.paid_until = r.paid_until ? normDate(r.paid_until) : '';
+    d.close_date = r.close_date ? normDate(r.close_date) : '';
+    d.payout = r.payout === 'monthly' ? 'monthly' : 'end';
+    d.on_maturity = MATURITY[r.on_maturity] ? r.on_maturity : 'renew_all';
+    d.status = r.status === 'closed' ? 'closed' : 'open';
+    d.account = String(r.account || ''); d.to_account = String(r.to_account || '');
+    return d;
+  }
+  const depValid = (d) => d.status === 'open' && d.principal > 0 && d.term_months > 0 && /^\d{4}-\d{2}-\d{2}$/.test(d.open_date);
+  // Sự kiện tiền lãi / đáo hạn của một sổ từ kỳ hiện tại đến `until` (dự phóng cả các kỳ tái tục)
+  function depositEvents(d, until, maxN) {
+    const ev = []; if (!depValid(d)) return ev;
+    let P = d.principal, start = d.open_date; const dest = d.to_account || d.account; let guard = 0;
+    while (start <= until && guard++ < (maxN || 400)) {
+      const end = addMonthsDate(start, d.term_months);
+      if (d.payout === 'monthly') {
+        let prev = start;
+        for (let k = 1; k <= d.term_months; k++) {
+          const dt = addMonthsDate(start, k); if (dt > until) return ev;
+          const interest = Math.round(P * d.rate * daysBetween(prev, dt) / 365);
+          const last = k === d.term_months; const close = last && d.on_maturity === 'close';
+          ev.push({ dep: d.id, date: dt, mk: dt.slice(0, 7), kind: last ? 'maturity' : 'interest', interest, principal: P, newPrincipal: close ? 0 : P,
+            interestTo: dest, out: close && dest !== d.account ? P : 0, outTo: dest, action: last ? d.on_maturity : '', periodStart: start });
+          prev = dt;
+        }
+        if (d.on_maturity === 'close') return ev;
+      } else {
+        if (end > until) return ev;
+        const interest = Math.round(P * d.rate * daysBetween(start, end) / 365);
+        const a = d.on_maturity;
+        const interestTo = a === 'renew_principal' ? dest : d.account;
+        const newP = a === 'renew_all' ? P + interest : a === 'renew_principal' ? P : 0;
+        ev.push({ dep: d.id, date: end, mk: end.slice(0, 7), kind: 'maturity', interest, principal: P, newPrincipal: newP, interestTo,
+          out: a === 'close' && dest !== d.account ? P + interest : 0, outTo: dest, action: a, periodStart: start });
+        if (a === 'close') return ev;
+        P = newP;
+      }
+      start = end;
+    }
+    return ev;
+  }
+  // Tổng hợp các sổ: lãi dự thu, đáo hạn, sự kiện đến hạn chưa ghi nhận, dòng tiền theo tháng
+  function depositPlan(rows, today, until) {
+    const list = (rows || []).map(normDeposit);
+    const open = list.filter(depValid);
+    const events = []; const pending = [];
+    const info = open.map((d) => {
+      const evs = depositEvents(d, until > today ? until : today);
+      evs.forEach((e) => { events.push(e); if (e.date <= today && (!d.paid_until || e.date > d.paid_until)) pending.push(e); });
+      const maturity = addMonthsDate(d.open_date, d.term_months);
+      const from = d.payout === 'monthly' ? (evs.filter((e) => e.date <= today && e.periodStart === d.open_date).map((e) => e.date).pop() || d.open_date) : d.open_date;
+      const accrued = today > from ? Math.round(d.principal * d.rate * daysBetween(from, today < maturity ? today : maturity) / 365) : 0;
+      const atMaturity = Math.round(d.principal * d.rate * daysBetween(d.open_date, maturity) / 365);
+      return Object.assign({}, d, { maturity, accrued, interestTerm: atMaturity, daysLeft: daysBetween(today, maturity), elapsed: Math.max(0, Math.min(1, daysBetween(d.open_date, today) / Math.max(1, daysBetween(d.open_date, maturity)))) });
+    });
+    const interestByMonth = {}; events.forEach((e) => { interestByMonth[e.mk] = (interestByMonth[e.mk] || 0) + e.interest; });
+    const principalByAcc = {}; open.forEach((d) => { principalByAcc[d.account] = (principalByAcc[d.account] || 0) + d.principal; });
+    return {
+      list: info, closed: list.filter((d) => d.status === 'closed'), events, pending: pending.sort((a, b) => (a.date < b.date ? -1 : 1)),
+      interestByMonth, principalByAcc,
+      principal: open.reduce((s, d) => s + d.principal, 0), accrued: info.reduce((s, d) => s + d.accrued, 0),
+    };
+  }
   function weekdayName(s) {
     const names = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
     return names[new Date(dUTC(s)).getUTCDay()];
@@ -315,6 +391,9 @@
     const fcOverride = (item, mk) => (fcIn[item] && fcIn[item][mk] !== undefined ? fcIn[item][mk] : null);
     const ruleOf = {}; cats.forEach((c) => { if (c.budget_rule) ruleOf[c.item] = c.budget_rule; });
     const roleAccs = (role) => accounts.filter((a) => a.role === role);
+    const deposits = depositPlan(raw.Deposits, today, eomStr(months[months.length - 1]));
+    const hasDeps = deposits.list.length > 0;
+    const isPaid = (e) => { const d = deposits.list.find((x) => x.id === e.dep); return d && d.paid_until && e.date <= d.paid_until; };
     const mainAcc = roleAccs('main')[0] || accounts.find((a) => CASH_CLASSES.includes(a.asset_class)) || accounts[0];
     const ruleItem = (rule) => cats.filter((c) => c.budget_rule === rule).map((c) => c.item);
     const itemsWithRule = (rules) => cats.filter((c) => rules.includes(c.budget_rule)).map((c) => c.item);
@@ -392,9 +471,9 @@
             let s = 0;
             roleAccs('savings').forEach((a) => {
               const bal = i === 0 ? actualEnd(a.name, base) : leBal[a.name][i - 1];
-              s += bal * a.interest_rate / 12;
+              s += (hasDeps ? Math.max(0, bal - (deposits.principalByAcc[a.name] || 0)) : bal) * a.interest_rate / 12;
             });
-            return s;
+            return s + (deposits.interestByMonth[mk] || 0);
           }
           default: return null;
         }
@@ -437,6 +516,18 @@
           default: return null;
         }
       };
+      // dòng tiền sổ tiết kiệm vào/ra từng tài khoản (tài khoản chính nhận phần còn lại nên không cộng)
+      const depFlow = (onlyUnpaid) => {
+        const f = {}; if (!hasDeps) return f;
+        deposits.events.forEach((e) => {
+          if (e.mk !== mk || (onlyUnpaid && isPaid(e))) return;
+          const d = deposits.list.find((x) => x.id === e.dep);
+          f[e.interestTo] = (f[e.interestTo] || 0) + e.interest;
+          if (e.out) { f[d.account] = (f[d.account] || 0) - e.out; f[e.outTo] = (f[e.outTo] || 0) + e.out; }
+        });
+        return f;
+      };
+      const dfB = depFlow(false); const dfL = mi >= RI ? depFlow(true) : {};
       // chỉ tài khoản đầu tiên của mỗi vai trò nhận phân bổ tự động (giống Excel)
       const firstOfRole = {}; allocAccs.forEach((a) => { if (!firstOfRole[a.role]) firstOfRole[a.role] = a.name; });
       // budget
@@ -446,6 +537,7 @@
         if (a === mainAcc) return;
         let v = firstOfRole[a.role] === a.name ? allocRule(a, bud, false, false) : null;
         if (v === null) v = manualBud(SPECIAL.acct + a.name, mk);
+        v += dfB[a.name] || 0;
         budAlloc[a.name][i] = v; others += v;
       });
       if (mainAcc) budAlloc[mainAcc.name][i] = budTotalChange - others;
@@ -465,6 +557,7 @@
           const B = budAlloc[a.name][i]; const V = leV[a.name][i];
           W = mi < RI ? 0 : mi > RI ? B : (B > 0 ? Math.max(0, B - V) : B < 0 ? Math.min(0, B - V) : 0);
         }
+        W += dfL[a.name] || 0;
         leW[a.name][i] = W; othersW += W;
       });
       if (mainAcc) leW[mainAcc.name][i] = leWTotal - othersW;
@@ -594,7 +687,7 @@
 
     return {
       settings: S, today, accounts, accByName, categories: cats, catByItem, groupOrder, groupDir, itemsByGroup, incomeGroups, expenseGroups,
-      transactions: txs, maxDate, months, base, reportMonth, status, plan, budget, cashflow: cf, assets, overview: ov, creditLimitSum,
+      transactions: txs, maxDate, months, base, reportMonth, status, plan, budget, cashflow: cf, assets, overview: ov, creditLimitSum, deposits,
     };
   }
 
@@ -975,7 +1068,7 @@
   }
 
   const Engine = {
-    compute, evalExpr, normDate, mkOf, mkAdd, mkIdx, mkYear, mkMonth, eomStr, weekdayName, todayStr, progressiveTax, buildBrackets,
+    compute, depositPlan, depositEvents, normDeposit, addMonthsDate, daysBetween, PAYOUTS, MATURITY, evalExpr, normDate, mkOf, mkAdd, mkIdx, mkYear, mkMonth, eomStr, weekdayName, todayStr, progressiveTax, buildBrackets,
     ASSET_CLASSES, CASH_CLASSES, INVEST_CLASSES, TRANSFER_CLASSES, KINDS, AUTO_KINDS, guessKind, quoteCode, unitFactor, isAuto, DEBT_CLASS, CLASSES, CLASS_LABELS, ROLES, BUDGET_RULES, SPECIAL, DEFAULT_SETTINGS, loadSettings, num, round,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = Engine;

@@ -2,12 +2,12 @@
 (function () {
   const App = window.App; const E = window.Engine;
   const { esc, money, compact, unitFmt, sgnCls, mLabel, pct, dLabel, uid } = App;
-  const TABS = [['card', 'Thẻ & trả góp'], ['debt', 'Công nợ'], ['invest', 'Đầu tư & USD']];
+  const TABS = [['card', 'Thẻ & trả góp'], ['saving', 'Tiết kiệm'], ['debt', 'Công nợ'], ['invest', 'Đầu tư']];
 
   App.views.assets = (m) => {
     const tab = App.ui.assetTab || 'card';
     const seg = `<div class="seg" style="margin-bottom:12px">${TABS.map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-act="assetTab" data-v="${k}">${l}</button>`).join('')}</div>`;
-    const body = tab === 'debt' ? debt(m) : tab === 'invest' ? invest(m) : card(m);
+    const body = tab === 'debt' ? debt(m) : tab === 'invest' ? invest(m) : tab === 'saving' ? App.depositTab(m) : card(m);
     return App.topbar('Tài sản & nợ', `Tháng báo cáo ${mLabel(m.reportMonth)}`, { back: true, unit: tab === 'invest' }) + `<div class="page">${seg}${body}</div>`;
   };
 

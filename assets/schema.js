@@ -18,10 +18,11 @@
     Instruments: ['id', 'code', 'name', 'asset_class', 'account', 'unit', 'kind', 'auto_price'],
     Prices: ['id', 'code', 'month', 'price'],
     Trades: ['id', 'date', 'code', 'side', 'qty', 'price', 'fee', 'note', 'cash_account'],
+    Deposits: ['id', 'name', 'bank', 'account', 'principal', 'open_date', 'term_months', 'rate', 'payout', 'on_maturity', 'to_account', 'early_rate', 'status', 'paid_until', 'close_date', 'note'],
   };
   const NUMERIC = ['opening_balance', 'credit_limit', 'interest_rate', 'sort', 'bank_balance', 'amount', 'seq', 'year', 'gross_main', 'ins_pct', 'gross_side',
     'bonus_main_months', 'bonus_side_months', 'dependents', 'gross_manual', 'gross', 'ratio', 'coef', 'recovery', 'housing', 'food', 'living', 'social', 'health',
-    'education', 'travel', 'family', 'obligations', 'advances', 'taxes', 'other', 'big1', 'big2', 'big3', 'total', 'months', 'paid_count', 'price', 'qty', 'fee', 'auto_price', 'buy', 'sell'];
+    'education', 'travel', 'family', 'obligations', 'advances', 'taxes', 'other', 'big1', 'big2', 'big3', 'total', 'months', 'paid_count', 'price', 'qty', 'fee', 'auto_price', 'buy', 'sell', 'principal', 'term_months', 'rate', 'early_rate'];
   const Schema = { TABLES, NUMERIC };
   if (typeof module !== 'undefined' && module.exports) module.exports = Schema;
   else root.Schema = Schema;

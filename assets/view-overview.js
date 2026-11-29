@@ -71,7 +71,9 @@
     const br = o.bridge;
     const usd = A.inv.market.USD;
 
-    return App.topbar('Tổng quan', esc(sub), { unit: true, year: true }) + `<div class="page">
+    const DP = (App.state.modelNow || m).deposits; const due = DP ? DP.pending : [];
+    const dueCard = due.length ? `<div class="card dep-due" data-act="goDeposits" role="button" style="margin-bottom:12px"><div class="li static"><div class="grow"><div class="t">Sổ tiết kiệm đến hạn</div><div class="d">${due.length} khoản lãi / đáo hạn chưa ghi nhận, tổng lãi ${money(due.reduce((s, e) => s + e.interest, 0))}</div></div><span class="btn sm pri">Xem</span></div></div>` : '';
+    return App.topbar('Tổng quan', esc(sub), { unit: true, year: true }) + `<div class="page">${dueCard}
       <div class="dash-top"><div class="hero"><div class="label">Tiền hiện có</div>
         <div class="big">${money(k.cashNow)}<span class="cur">đ</span></div>
         <div class="delta ${sgnCls(k.cashChange)}">So với đầu tháng: ${k.cashChange >= 0 ? '+' : ''}${compact(k.cashChange)}</div></div>

@@ -16,7 +16,7 @@
  *  5. Copy URL dạng https://script.google.com/macros/s/.../exec → dán vào biến GAS_URL trên Vercel
  */
 
-var APP_VERSION = '1.3.1';
+var APP_VERSION = '1.4.0';
 var SESSION_DAYS = 30;
 var HASH_ROUNDS = 300;          // định dạng cũ (v1) – tự nâng cấp lên v2 khi đăng nhập
 var HASH2_ROUNDS = 1000;        // v2: HMAC-SHA256 với khoá bí mật PEPPER (Script Properties, không nằm trong Sheet)
@@ -42,10 +42,11 @@ var TABLES = {
   Instruments: ['id', 'code', 'name', 'asset_class', 'account', 'unit', 'kind', 'auto_price'],
   Prices: ['id', 'code', 'month', 'price'],
   Trades: ['id', 'date', 'code', 'side', 'qty', 'price', 'fee', 'note', 'cash_account'],
+  Deposits: ['id', 'name', 'bank', 'account', 'principal', 'open_date', 'term_months', 'rate', 'payout', 'on_maturity', 'to_account', 'early_rate', 'status', 'paid_until', 'close_date', 'note'],
 };
 var NUMERIC = ['opening_balance', 'credit_limit', 'interest_rate', 'sort', 'bank_balance', 'amount', 'seq', 'year', 'gross_main', 'ins_pct', 'gross_side',
   'bonus_main_months', 'bonus_side_months', 'dependents', 'gross_manual', 'gross', 'ratio', 'coef', 'recovery', 'housing', 'food', 'living', 'social', 'health',
-  'education', 'travel', 'family', 'obligations', 'advances', 'taxes', 'other', 'big1', 'big2', 'big3', 'total', 'months', 'paid_count', 'price', 'qty', 'fee', 'auto_price', 'buy', 'sell'];
+  'education', 'travel', 'family', 'obligations', 'advances', 'taxes', 'other', 'big1', 'big2', 'big3', 'total', 'months', 'paid_count', 'price', 'qty', 'fee', 'auto_price', 'buy', 'sell', 'principal', 'term_months', 'rate', 'early_rate'];
 var SYS = {
   Users: ['user_id', 'email', 'name', 'pass_hash', 'salt', 'created_at', 'last_login', 'must_change'],
   Sessions: ['token', 'user_id', 'created_at', 'expires_at'],

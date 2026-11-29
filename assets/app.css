@@ -435,3 +435,15 @@ details.fold[open] > summary::after { content: "－"; }
   .topbar.yr .sync { margin-left: auto; }
   .totals-strip { display: grid; grid-template-columns: 1fr 1fr; }
 }
+
+/* sổ tiết kiệm */
+.dep-due { border-color: var(--brass); background: var(--brass-soft); margin-bottom: 12px; }
+.dep-due > .li.static:first-child .t { font-weight: 700; }
+.dep-due .li.static + .li.static { border-top: 1px solid var(--line); }
+details.section > summary { cursor: pointer; list-style: none; }
+details.section > summary::-webkit-details-marker { display: none; }
+details.dep-closed > summary { font-size: 16px; font-weight: 700; }
+details.dep-closed > summary small { font-size: 12px; color: var(--ink-3); font-weight: 500; margin-left: 6px; }
+details.dep-closed > summary::before { content: '▸ '; color: var(--ink-3); }
+details.dep-closed[open] > summary::before { content: '▾ '; }
+.dep-due .li .t, .dep-due .li .d { white-space: normal; }

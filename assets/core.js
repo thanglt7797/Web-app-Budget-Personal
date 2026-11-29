@@ -306,6 +306,7 @@
       const r = await API.load();
       const pending = App.state.queue.slice();
       App.state.tables = r.tables;
+      App.state.noDeposits = !Object.prototype.hasOwnProperty.call(r.tables, 'Deposits');
       if (r.market) App.state.market = r.market;
       App.state.loadedAt = Date.now();
       Object.keys(window.Schema.TABLES).forEach((t) => { if (!App.state.tables[t]) App.state.tables[t] = []; });
