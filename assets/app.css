@@ -434,6 +434,7 @@ details.fold[open] > summary::after { content: "－"; }
   .topbar.yr h1 { flex: 1 1 calc(100% - 56px); }
   .topbar.yr .sync { margin-left: auto; }
   .totals-strip { display: grid; grid-template-columns: 1fr 1fr; }
+  .seg button { padding: 8px 7px; font-size: 13px; }
 }
 
 /* sổ tiết kiệm */
