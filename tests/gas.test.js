@@ -222,7 +222,7 @@ ok(mails[0].htmlBody.includes('&lt;b&gt;Lan') && !mails[0].htmlBody.includes('<b
 ok(!JSON.stringify(cache).includes(code) && !raw('Users').includes(code), 'mã tạm không lưu dạng rõ');
 ok(/1 phút/.test(call({ action: 'forgotPassword', email: 'forget@x.com' }).error) && mails.length === 1, 'gửi lại ngay bị chặn (đợi 1 phút)');
 ok(call({ action: 'login', email: 'forget@x.com', password: 'oldpass1' }).ok, 'mật khẩu cũ vẫn dùng được khi chưa đổi');
-ok(!call({ action: 'login', email: 'forget@x.com', password: code.toLowerCase().replace(/./, 'z') }).ok, 'mã sai bị từ chối');
+ok(!call({ action: 'login', email: 'forget@x.com', password: ((code[0] === 'Z' ? 'y' : 'z') + code.slice(1)).toLowerCase() }).ok, 'mã sai bị từ chối');
 const lc = call({ action: 'login', email: 'forget@x.com', password: code.toLowerCase() });
 ok(lc.ok && lc.mustChangePassword === true, 'đăng nhập bằng mã tạm → bắt buộc đổi mật khẩu');
 ok(!call({ action: 'load', token: fOther }).ok, 'đăng nhập bằng mã tạm đăng xuất mọi phiên cũ');
