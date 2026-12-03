@@ -164,6 +164,7 @@
         const req = fields.find((f) => f.required && (data[f.k] === '' || data[f.k] === undefined));
         if (req) { eb.textContent = 'Vui lòng nhập "' + req.label + '"'; eb.classList.remove('hidden'); return; }
         const r = await onSave(data, form);
+        if (typeof r === 'string') { eb.textContent = r; eb.classList.remove('hidden'); return; }
         if (r !== false) App.closeSheet();
       });
       sh.querySelectorAll('[data-fill-field]').forEach((b) => b.addEventListener('click', () => { const f = form.elements[b.dataset.fillField]; if (f) f.value = App.money(+b.dataset.fill); }));
@@ -292,7 +293,39 @@
     });
   };
 
+  // ================================================================ tự đăng xuất khi không dùng 45 phút
+  App.IDLE_MS = 45 * 60 * 1000;
+  const IDLE_KEY = 'mbp_last_active';
+  App.touchActive = (force) => {
+    const now = Date.now(); App.state.lastActive = now;
+    try { if (force || now - (+localStorage.getItem(IDLE_KEY) || 0) > 15000) localStorage.setItem(IDLE_KEY, String(now)); } catch (e) { /* bỏ qua */ }
+  };
+  const lastActive = () => { let v = 0; try { v = +localStorage.getItem(IDLE_KEY) || 0; } catch (e) { /* bỏ qua */ } return Math.max(v, App.state.lastActive || 0); };
+  App.idleExpired = () => { const l = lastActive(); return !!l && Date.now() - l >= App.IDLE_MS; };
+  let idleBusy = false;
+  App.checkIdle = async () => {
+    if (idleBusy || !App.state.session || !App.idleExpired()) return false;
+    idleBusy = true;
+    try {
+      if (!App.state.queue.length) { try { const q = JSON.parse(localStorage.getItem(cacheKey() + '_q') || '[]'); if (Array.isArray(q) && q.length) App.state.queue = q; } catch (e) { /* bỏ qua */ } }
+      if (App.state.queue.length) { try { await App.flush(); } catch (e) { /* vẫn giữ thay đổi chờ lưu trên máy */ } }
+      await App.logout();
+      try { localStorage.removeItem(IDLE_KEY); } catch (e) { /* bỏ qua */ }
+      App.state.lastActive = 0;
+      App.toast('Bạn đã được đăng xuất sau 45 phút không sử dụng. Vui lòng đăng nhập lại.');
+    } finally { idleBusy = false; }
+    return true;
+  };
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach((ev) => window.addEventListener(ev, () => { if (App.state.session && !App.idleExpired()) App.touchActive(); }, { passive: true, capture: true }));
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') App.checkIdle(); });
+    window.addEventListener('focus', () => App.checkIdle());
+    window.addEventListener('pageshow', () => App.checkIdle());
+    setInterval(() => App.checkIdle(), 30000);
+  }
+
   App.loadData = async () => {
+    App.touchActive(true);
     if (App.state.session && App.state.session.mustChange) { App.render(); return; }
     App.state.loading = true; App.render();
     const s = App.state.session;
@@ -307,6 +340,7 @@
       const pending = App.state.queue.slice();
       App.state.tables = r.tables;
       App.state.noDeposits = !Object.prototype.hasOwnProperty.call(r.tables, 'Deposits');
+      App.state.serverVersion = r.version || (App.state.noDeposits ? '1.3.0' : '1.4.0');
       if (r.market) App.state.market = r.market;
       App.state.loadedAt = Date.now();
       Object.keys(window.Schema.TABLES).forEach((t) => { if (!App.state.tables[t]) App.state.tables[t] = []; });

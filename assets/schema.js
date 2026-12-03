@@ -14,7 +14,7 @@
     InsuranceHistory: ['id', 'from_date', 'to_date', 'gross', 'ratio'],
     InflationCoef: ['id', 'year', 'coef'],
     LongTerm: ['id', 'year', 'recovery', 'housing', 'food', 'living', 'social', 'health', 'education', 'travel', 'family', 'obligations', 'advances', 'taxes', 'other', 'big1', 'big2', 'big3'],
-    Installments: ['id', 'name', 'total', 'months', 'paid_count', 'note'],
+    Installments: ['id', 'name', 'total', 'months', 'paid_count', 'note', 'kind', 'provider', 'account', 'first_due', 'rate', 'method', 'fee_pct', 'fee_once', 'fee_monthly', 'prepay_pct', 'down_payment'],
     Instruments: ['id', 'code', 'name', 'asset_class', 'account', 'unit', 'kind', 'auto_price'],
     Prices: ['id', 'code', 'month', 'price'],
     Trades: ['id', 'date', 'code', 'side', 'qty', 'price', 'fee', 'note', 'cash_account'],
@@ -22,7 +22,7 @@
   };
   const NUMERIC = ['opening_balance', 'credit_limit', 'interest_rate', 'sort', 'bank_balance', 'amount', 'seq', 'year', 'gross_main', 'ins_pct', 'gross_side',
     'bonus_main_months', 'bonus_side_months', 'dependents', 'gross_manual', 'gross', 'ratio', 'coef', 'recovery', 'housing', 'food', 'living', 'social', 'health',
-    'education', 'travel', 'family', 'obligations', 'advances', 'taxes', 'other', 'big1', 'big2', 'big3', 'total', 'months', 'paid_count', 'price', 'qty', 'fee', 'auto_price', 'buy', 'sell', 'principal', 'term_months', 'rate', 'early_rate'];
+    'education', 'travel', 'family', 'obligations', 'advances', 'taxes', 'other', 'big1', 'big2', 'big3', 'total', 'months', 'paid_count', 'price', 'qty', 'fee', 'auto_price', 'buy', 'sell', 'principal', 'term_months', 'rate', 'early_rate', 'fee_pct', 'fee_once', 'fee_monthly', 'prepay_pct', 'down_payment'];
   const Schema = { TABLES, NUMERIC };
   if (typeof module !== 'undefined' && module.exports) module.exports = Schema;
   else root.Schema = Schema;

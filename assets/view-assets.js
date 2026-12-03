@@ -11,29 +11,51 @@
     return App.topbar('Tài sản & nợ', `Tháng báo cáo ${mLabel(m.reportMonth)}`, { back: true, unit: tab === 'invest' }) + `<div class="page">${seg}${body}</div>`;
   };
 
+  const instRateTxt = (r) => {
+    const parts = [];
+    parts.push(r.rate ? `${pctTxt(r.rate)}/năm, ${r.method === 'flat' ? 'lãi phẳng' : r.method === 'annuity' ? 'trả đều' : 'dư nợ giảm dần'}` : 'Lãi 0%');
+    const feeOnce = (+r.fee_once || 0) + r.total * (+r.fee_pct || 0);
+    if (feeOnce) parts.push(`phí 1 lần ${compact(feeOnce)}${+r.fee_pct ? ` (${pctTxt(+r.fee_pct)})` : ''}`);
+    if (+r.fee_monthly) parts.push(`phí ${compact(+r.fee_monthly)}/kỳ`);
+    return parts.join(', ');
+  };
+  const pctTxt = (x) => (Math.round(x * 10000) / 100).toLocaleString('vi-VN') + '%';
+  function instItem(r) {
+    const due = r.nextDue ? `<span class="${r.overdue ? 'neg' : ''}">Hạn ${dLabel(r.nextDue)}${r.overdue ? ' (quá hạn)' : ''}</span>` : '';
+    return `<div class="bud-item" data-act="instEdit" data-id="${esc(r.id)}"><div class="top"><b>${esc(r.name)}${r.provider ? ` <span class="muted">· ${esc(r.provider)}</span>` : ''}</b><span class="num">${money(r.remaining)}</span></div>
+      <div class="meter"><i style="width:${Math.min(100, r.paidCount / (r.months || 1) * 100)}%"></i></div>
+      <div class="meta"><span>Đã trả ${r.paidCount}/${r.months} kỳ</span>${r.remaining > 0.5 ? `<span>Kỳ tới ${money(r.monthly)}</span>` : ''}${due}</div>
+      <div class="meta"><span>${esc(instRateTxt(r))}</span>${r.apr > 0.0005 ? `<span>Lãi suất thực tế ≈ <b>${pctTxt(r.apr)}</b>/năm</span>` : ''}
+      ${r.remaining > 0.5 ? `<button class="btn sm" data-act="instPay" data-id="${esc(r.id)}" style="min-height:28px;padding:3px 10px">+1 kỳ đã trả</button>` : '<span class="ok-badge ok">Đã trả xong</span>'}</div></div>`;
+  }
   function card(m) {
-    const C = m.assets.card;
-    const inst = C.inst.map((r) => `<div class="bud-item" data-act="instEdit" data-id="${esc(r.id)}"><div class="top"><b>${esc(r.name)}</b><span class="num">${money(r.remaining)}</span></div>
-      <div class="meter"><i style="width:${Math.min(100, r.paid / (r.total || 1) * 100)}%"></i></div>
-      <div class="meta"><span>Đã trả ${r.paidCount}/${r.months} kỳ</span><span>Mỗi kỳ ${money(r.monthly)}</span><span>Tổng ${money(r.total)}</span>
-      ${r.remaining > 0.5 ? `<button class="btn sm" data-act="instPay" data-id="${esc(r.id)}" style="min-height:28px;padding:3px 10px">+1 kỳ đã trả</button>` : '<span class="ok-badge ok">Đã trả xong</span>'}</div></div>`).join('');
+    const C = m.assets.card; const IA = C.instAll;
+    const groups = Object.keys(E.INST_KINDS).map((k) => {
+      const rows = C.inst.filter((r) => r.kind === k); if (!rows.length) return '';
+      const sub = rows.reduce((s2, r) => s2 + r.remaining, 0);
+      return `<div class="inst-grp"><div class="inst-h"><b>${esc(E.INST_KINDS[k])}</b><span>${money(sub)}</span></div><div class="list">${rows.map(instItem).join('')}</div></div>`;
+    }).join('');
     const ri = m.months.indexOf(m.reportMonth);
     const sched = C.instMonthTotals.map((v, i) => (i >= ri && v ? `<div class="kpi" style="padding:8px 10px"><div class="k">${mLabel(m.months[i])}</div><div class="v" style="font-size:15px">${compact(v)}</div></div>` : '')).join('');
+    const kpis = C.inst.length ? `<div class="kpis" style="margin-top:0">
+        <div class="kpi"><div class="k">Còn phải trả</div><div class="v">${compact(IA.remaining)}</div><div class="s">Gốc ${compact(IA.principal)} + lãi, phí ${compact(IA.cost)}</div></div>
+        <div class="kpi"><div class="k">Phải trả tháng ${mLabel(m.reportMonth)}</div><div class="v">${compact(IA.thisMonth)}</div><div class="s">${IA.overdue ? `<span class="neg">${IA.overdue} khoản có kỳ quá hạn</span>` : 'Tất cả loại trả góp'}</div></div></div>` : '';
     return `<div class="cols"><div class="section" style="margin-top:0"><h2>Thẻ tín dụng</h2><div class="card"><div class="kv">
         <div class="k">Tổng hạn mức thẻ</div><div class="v">${money(C.totalLimit)}</div>
-        <div class="k">Đang trả góp (còn lại)</div><div class="v">${money(C.instRemaining)}</div>
+        <div class="k">Trả góp qua thẻ (gốc còn lại)</div><div class="v">${money(C.instRemaining)}</div>
         <div class="k">Hạn mức còn lại sau khi trừ trả góp</div><div class="v">${money(C.limitAfterInst)}</div>
         <div class="k">Hạn mức còn dùng được</div><div class="v">${money(C.available)} <span class="muted">(${pct(C.availablePct, 0)})</span></div>
         <div class="sep"></div>
         <div class="k">Đã tiêu (ngoài trả góp)</div><div class="v">${money(C.spent)}</div>
-        <div class="k">Trả góp tháng này</div><div class="v">${money(C.instThisMonth)}</div>
-        <div class="k"><b>Tổng cần trả kỳ này</b></div><div class="v">${money(C.payable)}</div>
+        <div class="k">Trả góp thẻ tháng này</div><div class="v">${money(C.instThisMonth)}</div>
+        <div class="k"><b>Tổng cần trả thẻ kỳ này</b></div><div class="v">${money(C.payable)}</div>
         ${C.paylaterOutstanding ? `<div class="k">Dư nợ ví trả sau</div><div class="v">${money(C.paylaterOutstanding)}</div>` : ''}
-      </div><div class="hint">Hạn mức lấy từ tài khoản có vai trò "Thẻ tín dụng" trong Thiết lập. Số dư thẻ = hạn mức còn lại theo Nhật ký giao dịch.</div></div></div>
-      <div class="section" style="margin-top:0"><h2>Các khoản trả góp</h2><div class="list">${inst || '<div class="empty"><b>Chưa có khoản trả góp</b></div>'}</div>
+      </div><div class="hint">Hạn mức lấy từ tài khoản có vai trò "Thẻ tín dụng" trong Thiết lập. Chỉ khoản trả góp qua thẻ mới chiếm hạn mức thẻ.</div></div></div>
+      <div class="section" style="margin-top:0"><h2>Các khoản trả góp</h2>${kpis}${groups || '<div class="list"><div class="empty"><b>Chưa có khoản trả góp</b>Thêm khoản trả góp qua thẻ tín dụng, công ty tài chính / ví điện tử hoặc ngân hàng để theo dõi lịch trả, lãi và phí.</div></div>'}
         <div class="btns"><button class="btn" data-act="instAdd">Thêm khoản trả góp</button></div></div></div>
-      ${sched ? `<div class="section"><h2>Lịch trả góp dự kiến <small>đưa vào dự báo hạng mục "Trả góp"</small></h2><div class="kpis">${sched}</div></div>` : ''}`;
+      ${sched ? `<div class="section"><h2>Lịch trả góp dự kiến <small>gồm gốc, lãi, phí; đưa vào dự báo hạng mục "Trả góp"</small></h2><div class="kpis">${sched}</div></div>` : ''}`;
   }
+
 
   function debt(m) {
     const A = m.assets; const f = App.ui.debtFilter || 'open';
@@ -103,9 +125,66 @@
   }
 
   // ------------------------------------------------------------ hành động
-  const instFields = [{ k: 'name', label: 'Khoản trả góp', required: true }, { k: 'total', label: 'Tổng giá trị', type: 'money', required: true }, { k: 'months', label: 'Kỳ hạn (tháng)', type: 'num', required: true, half: true }, { k: 'paid_count', label: 'Số kỳ đã trả', type: 'num', half: true }, { k: 'note', label: 'Ghi chú' }];
-  const openInst = (r) => App.formSheet({ title: r ? 'Sửa khoản trả góp' : 'Thêm khoản trả góp', fields: instFields, values: r ? Object.assign({}, r, { total: +r.total, months: +r.months, paid_count: +r.paid_count || 0 }) : { paid_count: 0 },
-    onSave: (d) => App.save('Installments', Object.assign({ id: r ? r.id : uid('in') }, d, { paid_count: d.paid_count || 0 })), onDelete: r ? () => { App.remove('Installments', r.id); App.closeSheet(); } : null });
+  const INST_DEF = { card: { method: 'flat', rate: '' }, finance: { method: 'flat' }, bank: { method: 'reducing' } };
+  const instFields = (full) => {
+    const base = [
+      { k: 'kind', label: 'Hình thức trả góp', type: 'select', options: Object.entries(E.INST_KINDS).map(([k, v]) => [k, k === 'card' ? 'Thẻ tín dụng (chuyển đổi trả góp)' : k === 'finance' ? 'Công ty tài chính / ví điện tử / mua trước trả sau' : 'Ngân hàng (vay trả góp)']) },
+      { k: 'name', label: 'Khoản trả góp', required: true, placeholder: 'Ví dụ: iPhone 16, xe máy' },
+      { k: 'provider', label: 'Ngân hàng / công ty / ví', half: true, placeholder: 'VPBank, Home Credit, MoMo…' },
+      { k: 'account', label: 'Thẻ / tài khoản trả tiền', type: 'select', half: true, options: [['', '(không chọn)']].concat(App.state.model.accounts.map((a) => a.name)) },
+      { k: 'total', label: 'Số tiền trả góp (gốc vay)', type: 'money', required: true, half: true },
+      { k: 'down_payment', label: 'Đã trả trước (nếu có)', type: 'money', half: true },
+      { k: 'months', label: 'Kỳ hạn (tháng)', type: 'num', required: true, half: true },
+      { k: 'paid_count', label: 'Số kỳ đã trả', type: 'num', half: true },
+      { k: 'first_due', label: 'Ngày trả kỳ đầu', type: 'date', half: true, hint: 'Để app nhắc kỳ tới và kỳ quá hạn' },
+      { k: 'rate', label: 'Lãi suất / năm', type: 'pct', half: true, hint: 'Để trống hoặc 0 nếu trả góp 0%' },
+      { k: 'method', label: 'Cách tính lãi', type: 'select', options: Object.entries(E.INST_METHODS) },
+      { k: 'fee_pct', label: 'Phí chuyển đổi / xử lý (một lần)', type: 'pct', half: true, hint: '% trên số tiền trả góp, thường 1–5% với thẻ' },
+      { k: 'fee_once', label: 'Phí cố định một lần', type: 'money', half: true, hint: 'Phí hồ sơ, bảo hiểm khoản vay…' },
+      { k: 'fee_monthly', label: 'Phí hằng kỳ', type: 'money', half: true, hint: 'Phí quản lý, thu hộ, dịch vụ mỗi tháng' },
+      { k: 'prepay_pct', label: 'Phí tất toán trước hạn', type: 'pct', half: true, hint: '% trên dư nợ gốc còn lại' },
+      { k: 'note', label: 'Ghi chú' },
+    ];
+    return full ? base : base.filter((f) => ['name', 'total', 'months', 'paid_count', 'note'].includes(f.k));
+  };
+  const instPreview = (r, live) => {
+    const P = E.instPlan(r); if (!(P.total > 0)) return '<div class="hint">Nhập số tiền và kỳ hạn để xem lịch trả.</div>';
+    const p0 = P.periods[0], pn = P.periods[P.periods.length - 1];
+    const payTxt = Math.abs(p0.pay - pn.pay) < 1 ? money(p0.pay) : `${money(p0.pay)} (kỳ đầu) → ${money(pn.pay)} (kỳ cuối)`;
+    let pay = '';
+    if (live && live.remainingPrincipal > 0.5) {
+      const fee = live.remainingPrincipal * (+r.prepay_pct || 0); const payoff = live.remainingPrincipal + fee;
+      pay = `<div class="k">Nếu tất toán ngay</div><div class="v">${money(payoff)}</div><div class="k">Tiết kiệm so với trả hết các kỳ</div><div class="v pos">${money(Math.max(0, live.remaining - payoff))}</div>`;
+    }
+    return `<div class="kv inst-prev"><div class="k">Trả mỗi kỳ</div><div class="v">${payTxt}</div>
+      <div class="k">Tổng lãi</div><div class="v">${money(P.totalInterest)}</div><div class="k">Tổng phí</div><div class="v">${money(P.totalFee)}</div>
+      <div class="k"><b>Tổng phải trả</b></div><div class="v"><b>${money(P.totalPay)}</b></div>
+      <div class="k">Lãi suất thực tế (gồm phí)</div><div class="v ${P.apr > 0.2 ? 'neg' : ''}">${P.apr > 0.0005 ? '≈ ' + pctTxt(P.apr) + '/năm' : '0%'}</div>${pay}</div>`;
+  };
+  const openInst = (r) => {
+    const full = !App.state.serverVersion || App.state.serverVersion >= '1.5.0';
+    const fields = instFields(full);
+    const vals = r ? Object.assign({}, r, { total: +r.total, months: +r.months, paid_count: +r.paid_count || 0, kind: r.kind || 'card', method: r.method || 'flat' }) : { paid_count: 0, kind: 'card', method: 'flat' };
+    const live = r ? App.state.model.assets.card.inst.find((x) => String(x.id) === String(r.id)) : null;
+    App.formSheet({ title: r ? 'Sửa khoản trả góp' : 'Thêm khoản trả góp', fields, values: vals,
+      extra: full ? `<div id="instPrev">${instPreview(Object.assign({}, vals, { rate: +vals.rate || 0, fee_pct: +vals.fee_pct || 0 }), live)}</div>` : '<div class="hint">Máy chủ dữ liệu chưa hỗ trợ lưu hình thức, lãi và phí trả góp. Vui lòng thử lại sau khi máy chủ được cập nhật.</div>',
+      onSave: (d) => {
+        if (!(d.total > 0)) return 'Số tiền trả góp phải lớn hơn 0';
+        if (!(d.months >= 1 && d.months <= 360)) return 'Kỳ hạn phải từ 1 đến 360 tháng';
+        if (d.paid_count !== '' && (d.paid_count < 0 || d.paid_count > d.months)) return 'Số kỳ đã trả không hợp lệ';
+        if (full && d.rate !== '' && (d.rate < 0 || d.rate > 1)) return 'Lãi suất phải trong khoảng 0% – 100%/năm';
+        App.save('Installments', Object.assign({ id: r ? r.id : uid('in') }, r || {}, d, { paid_count: Math.round(d.paid_count || 0), months: Math.round(d.months) }));
+      },
+      onDelete: r ? () => { App.remove('Installments', r.id); App.closeSheet(); } : null });
+    if (!full) return;
+    const form = document.querySelector('.sheet form'); if (!form) return;
+    let touched = !!r;
+    const upd = () => { const d = App.readForm(form, fields); const box = form.parentNode.querySelector('#instPrev') || document.getElementById('instPrev'); if (box) box.innerHTML = instPreview(Object.assign({}, d, { rate: d.rate || 0, fee_pct: d.fee_pct || 0 }), live); };
+    form.addEventListener('input', upd); form.addEventListener('change', upd);
+    const fm = form.elements.method, fk = form.elements.kind;
+    fm.addEventListener('change', () => { touched = true; });
+    fk.addEventListener('change', () => { if (!touched) fm.value = INST_DEF[fk.value].method; upd(); });
+  };
 
   // ---- mã đầu tư
   const KIND_DEF = { fx: { cls: 'Ngoại tệ', unit: 'USD', code: 'USD', name: 'Đô la Mỹ (giá chợ đen)' }, gold: { cls: 'Vàng', unit: 'chỉ', code: 'SJC', name: 'Vàng miếng SJC' }, gold_ring: { cls: 'Vàng', unit: 'chỉ', code: 'NHAN', name: 'Vàng nhẫn' }, stock: { cls: 'Cổ phiếu & quỹ', unit: 'cp' }, fund: { cls: 'Cổ phiếu & quỹ', unit: 'ccq' }, other: { cls: 'Cổ phiếu & quỹ', unit: '' } };

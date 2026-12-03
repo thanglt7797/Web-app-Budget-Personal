@@ -448,3 +448,10 @@ details.dep-closed > summary small { font-size: 12px; color: var(--ink-3); font-
 details.dep-closed > summary::before { content: '▸ '; color: var(--ink-3); }
 details.dep-closed[open] > summary::before { content: '▾ '; }
 .dep-due .li .t, .dep-due .li .d { white-space: normal; }
+
+/* trả góp */
+.inst-grp { margin-top: 12px; }
+.inst-h { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 0 2px 6px; font-size: 14px; }
+.inst-h b { color: var(--ink); }
+.inst-h span { font-variant-numeric: tabular-nums; color: var(--ink-2); font-weight: 600; }
+.inst-prev { margin: 4px 0 8px; padding: 10px 12px; border-radius: var(--r-md); background: var(--surface-2); }

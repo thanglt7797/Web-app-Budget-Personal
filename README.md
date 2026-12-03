@@ -105,6 +105,15 @@ Chạy cục bộ: `python3 -m http.server 8000`, mở `http://localhost:8000`, 
 - **Giá cuối tháng:** mã bật tự động lấy giá cuối mỗi tháng từ lịch sử hằng ngày; giá nhập tay luôn được ưu tiên (xóa giá nhập tay để quay về giá tự động).
 - Các nguồn giá là trang công khai, không phải API chính thức – nếu một trang đổi giao diện, app báo lỗi ở mã đó (không ghi giá sai) và vẫn dùng giá gần nhất; có thể nhập giá tay trong lúc chờ sửa nguồn trong `Code.gs` (các hàm `fetchFxGold_`, `fetchStock_`).
 
+### Trả góp (bản 1.5 – cần Apps Script 1.5.0)
+- Hình thức: **thẻ tín dụng** (chuyển đổi trả góp, chiếm hạn mức thẻ), **công ty tài chính / ví điện tử / mua trước trả sau**, **ngân hàng**.
+- Thông tin: ngân hàng/công ty/ví, thẻ hoặc tài khoản trả tiền, số tiền trả góp, trả trước, kỳ hạn, số kỳ đã trả, ngày trả kỳ đầu, lãi suất năm, cách tính lãi (lãi phẳng / dư nợ giảm dần gốc đều / trả đều mỗi kỳ), phí chuyển đổi % (một lần), phí cố định một lần (hồ sơ, bảo hiểm), phí hằng kỳ, phí tất toán trước hạn.
+- App tính lịch từng kỳ (gốc, lãi, phí), tổng lãi, tổng phí, tổng phải trả, **lãi suất thực tế gồm phí** (IRR quy năm), kỳ tới và kỳ quá hạn, ước tính tất toán trước hạn. Lịch trả đưa vào dự báo hạng mục "Trả góp".
+- Khoản trả góp cũ (không có hình thức, lãi, phí) giữ nguyên cách tính như file Excel.
+
+### Tự đăng xuất
+- Sau 45 phút không chạm, gõ phím hay cuộn, app tự lưu nốt thay đổi đang chờ rồi đăng xuất (thu hồi phiên trên máy chủ). Mở lại app sau hơn 45 phút cũng phải đăng nhập lại trước khi thấy dữ liệu.
+
 ### Sổ tiết kiệm ngân hàng (bản 1.4 – cần Apps Script 1.4.0)
 - Tài sản & nợ → **Tiết kiệm**: từng sổ với ngân hàng, tiền gốc, ngày gửi, kỳ hạn, lãi suất, cách nhận lãi (cuối kỳ / hằng tháng), khi đáo hạn (tái tục gốc + lãi / tái tục gốc, rút lãi / tất toán), tài khoản giữ sổ và tài khoản nhận tiền, lãi rút trước hạn.
 - Lãi = gốc × lãi suất năm × số ngày thực tế / 365. App hiện lãi dự thu đến hôm nay, ngày đáo hạn, lịch nhận lãi và gốc 12 tháng tới.

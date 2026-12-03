@@ -4,7 +4,7 @@
   "private": true,
   "description": "Web app mobile kế hoạch tài chính cá nhân – dữ liệu lưu trên Google Sheet qua Google Apps Script, deploy Vercel",
   "scripts": {
-    "test": "node tests/engine.test.js && node tests/deposits.test.js && node tests/gas.test.js && node tests/proxy.test.js"
+    "test": "node tests/engine.test.js && node tests/deposits.test.js && node tests/installments.test.js && node tests/gas.test.js && node tests/proxy.test.js"
   },
   "engines": { "node": ">=18" }
 }

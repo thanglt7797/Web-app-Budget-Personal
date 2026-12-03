@@ -191,6 +191,41 @@
     }
     return ev;
   }
+  // ================================================================ TRẢ GÓP
+  const INST_KINDS = { card: 'Thẻ tín dụng', finance: 'Công ty tài chính / ví điện tử', bank: 'Ngân hàng' };
+  const INST_METHODS = { flat: 'Lãi phẳng (tính trên gốc ban đầu)', reducing: 'Dư nợ giảm dần, gốc trả đều', annuity: 'Dư nợ giảm dần, trả đều mỗi kỳ' };
+  const INST_EXTRA = ['kind', 'rate', 'method', 'fee_pct', 'fee_once', 'fee_monthly', 'first_due'];
+  const isLegacyInst = (r) => !r.kind && !num(r.rate) && !num(r.fee_pct) && !num(r.fee_once) && !num(r.fee_monthly) && !r.first_due;
+  // Lịch trả từng kỳ: gốc, lãi, phí; tổng chi phí vay và lãi suất thực tế (IRR quy năm)
+  function instPlan(r) {
+    const P0 = num(r.total), n = Math.max(1, Math.round(num(r.months) || 1)), rate = num(r.rate), i = rate / 12;
+    const method = INST_METHODS[r.method] ? r.method : 'flat';
+    const kind = INST_KINDS[r.kind] ? r.kind : 'card';
+    const feeOnce = num(r.fee_once) + P0 * num(r.fee_pct), feeM = num(r.fee_monthly);
+    const ann = i > 0 ? P0 * i / (1 - Math.pow(1 + i, -n)) : P0 / n;
+    const periods = []; let out = P0;
+    for (let p = 0; p < n; p++) {
+      let interest, principal;
+      if (method === 'flat') { interest = P0 * i; principal = P0 / n; }
+      else if (method === 'reducing') { interest = out * i; principal = P0 / n; }
+      else { interest = out * i; principal = p === n - 1 ? out : ann - interest; }
+      if (p === n - 1) principal = out;
+      const fee = feeM + (p === 0 ? feeOnce : 0);
+      out -= principal;
+      periods.push({ p: p + 1, principal, interest, fee, pay: principal + interest + fee, balance: Math.max(0, out) });
+    }
+    const totalInterest = sum(periods.map((x) => x.interest)), totalFee = sum(periods.map((x) => x.fee));
+    // IRR theo tháng: P0 = Σ pay_k / (1+x)^k
+    let apr = 0;
+    if (P0 > 0 && totalInterest + totalFee > 0.5) {
+      const f = (x) => periods.reduce((s, q, k) => s + q.pay / Math.pow(1 + x, k + 1), 0) - P0;
+      let lo = 0, hi = 1; for (let k = 0; k < 100; k++) { const mid = (lo + hi) / 2; if (f(mid) > 0) lo = mid; else hi = mid; }
+      apr = (lo + hi) / 2 * 12;
+    }
+    return { kind, method, rate, months: n, total: P0, periods, totalInterest, totalFee, totalCost: totalInterest + totalFee, totalPay: P0 + totalInterest + totalFee,
+      apr, first_due: r.first_due ? normDate(r.first_due) : '', prepayPct: num(r.prepay_pct), downPayment: num(r.down_payment) };
+  }
+
   // Tổng hợp các sổ: lãi dự thu, đáo hạn, sự kiện đến hạn chưa ghi nhận, dòng tiền theo tháng
   function depositPlan(rows, today, until) {
     const list = (rows || []).map(normDeposit);
@@ -854,26 +889,48 @@
     const totalLimit = cards.reduce((s, a) => s + a.credit_limit, 0) || num(S.card.totalLimit);
     const RI = mkIdx(reportMonth);
     const inst = (raw.Installments || []).filter((r) => r && r.name).map((r) => {
-      const total = num(r.total), n = Math.max(1, num(r.months) || 1), monthly = total / n;
-      const paidCount = Math.max(0, Math.min(n, num(r.paid_count)));
-      const paid = Math.min(total, paidCount * monthly);
-      const remaining = total - paid;
-      // lịch trả dự kiến từ tháng báo cáo trở đi (giống công thức SUMPRODUCT trong Excel)
-      const schedule = months.map((mk) => {
-        const k = mkIdx(mk) - RI; if (k < 0) return 0;
-        const left = remaining - k * monthly;
-        return left >= monthly - 0.5 ? monthly : left > 0.5 ? left : 0;
+      if (isLegacyInst(r)) {
+        // khoản cũ (giống Excel): trả đều gốc, không lãi, không phí, lịch tính từ tháng báo cáo
+        const total = num(r.total), n = Math.max(1, num(r.months) || 1), monthly = total / n;
+        const paidCount = Math.max(0, Math.min(n, num(r.paid_count)));
+        const paid = Math.min(total, paidCount * monthly);
+        const remaining = total - paid;
+        const schedule = months.map((mk) => {
+          const k = mkIdx(mk) - RI; if (k < 0) return 0;
+          const left = remaining - k * monthly;
+          return left >= monthly - 0.5 ? monthly : left > 0.5 ? left : 0;
+        });
+        const thisMonth = remaining > 0.5 ? Math.min(monthly, remaining) : 0;
+        const P = instPlan(r);
+        return Object.assign({}, r, P, { kind: 'card', total, months: n, monthly, paidCount, paid, remaining, remainingPrincipal: remaining, remainingCost: 0, schedule, thisMonth, periodsLeft: n - paidCount, nextDue: '', overdue: false });
+      }
+      const P = instPlan(r); const n = P.months; const paidCount = Math.max(0, Math.min(n, Math.floor(num(r.paid_count))));
+      const left = P.periods.slice(paidCount);
+      const remaining = sum(left.map((x) => x.pay));
+      const remainingPrincipal = sum(left.map((x) => x.principal));
+      const remainingCost = sum(left.map((x) => x.interest + x.fee));
+      // kỳ chưa trả rơi vào tháng của ngày đến hạn (nếu có ngày trả kỳ đầu), quá hạn dồn vào tháng báo cáo
+      const byMonth = {};
+      left.forEach((x, j) => {
+        const p = paidCount + j;
+        let mk = P.first_due ? addMonthsDate(P.first_due, p).slice(0, 7) : mkFromIdx(RI + j);
+        if (mk < reportMonth) mk = reportMonth;
+        byMonth[mk] = (byMonth[mk] || 0) + x.pay;
       });
-      const thisMonth = remaining > 0.5 ? Math.min(monthly, remaining) : 0;
-      return Object.assign({}, r, { total, months: n, monthly, paidCount, paid, remaining, schedule, thisMonth, periodsLeft: n - paidCount });
+      const schedule = months.map((mk) => byMonth[mk] || 0);
+      const nextDue = P.first_due && paidCount < n ? addMonthsDate(P.first_due, paidCount) : '';
+      return Object.assign({}, r, P, { paidCount, paid: sum(P.periods.slice(0, paidCount).map((x) => x.pay)), remaining, remainingPrincipal, remainingCost, schedule,
+        thisMonth: byMonth[reportMonth] || 0, periodsLeft: n - paidCount, nextDue, overdue: !!nextDue && nextDue < today, monthly: left.length ? left[0].pay : 0 });
     });
-    const instRemaining = sum(inst.map((r) => r.remaining));
+    const cardInst = inst.filter((r) => r.kind === 'card');
+    const instRemaining = sum(cardInst.map((r) => r.remainingPrincipal));
     const limitAfterInst = totalLimit - instRemaining;
     const available = cards.reduce((s, a) => { let b = a.opening_balance; txs.forEach((t) => { if (t.account === a.name) b += t.signed; }); return s + b; }, 0);
     const spent = limitAfterInst - available;
-    const instThisMonth = sum(inst.map((r) => r.thisMonth));
+    const instThisMonth = sum(cardInst.map((r) => r.thisMonth));
     const paylater = accounts.filter((a) => a.role === 'paylater').reduce((s, a) => { let b = a.opening_balance; txs.forEach((t) => { if (t.account === a.name) b += t.signed; }); return s + (a.credit_limit - b); }, 0);
-    const card = { paylaterOutstanding: paylater, cards: cardNames, totalLimit, inst, instRemaining, limitAfterInst, available, availablePct: totalLimit ? available / totalLimit : 0, spent, instThisMonth, payable: spent + instThisMonth, instMonthTotals: months.map((_, i) => sum(inst.map((r) => r.schedule[i]))) };
+    const card = { paylaterOutstanding: paylater, cards: cardNames, totalLimit, inst, instRemaining, limitAfterInst, available, availablePct: totalLimit ? available / totalLimit : 0, spent, instThisMonth, payable: spent + instThisMonth, instMonthTotals: months.map((_, i) => sum(inst.map((r) => r.schedule[i]))),
+      instAll: { remaining: sum(inst.map((r) => r.remaining)), principal: sum(inst.map((r) => r.remainingPrincipal)), cost: sum(inst.map((r) => r.remainingCost)), thisMonth: sum(inst.map((r) => r.thisMonth)), overdue: inst.filter((r) => r.overdue).length } };
 
     // B. Công nợ cá nhân
     const cpOrder = []; const cp = {};
@@ -1068,7 +1125,7 @@
   }
 
   const Engine = {
-    compute, depositPlan, depositEvents, normDeposit, addMonthsDate, daysBetween, PAYOUTS, MATURITY, evalExpr, normDate, mkOf, mkAdd, mkIdx, mkYear, mkMonth, eomStr, weekdayName, todayStr, progressiveTax, buildBrackets,
+    compute, instPlan, INST_KINDS, INST_METHODS, depositPlan, depositEvents, normDeposit, addMonthsDate, daysBetween, PAYOUTS, MATURITY, evalExpr, normDate, mkOf, mkAdd, mkIdx, mkYear, mkMonth, eomStr, weekdayName, todayStr, progressiveTax, buildBrackets,
     ASSET_CLASSES, CASH_CLASSES, INVEST_CLASSES, TRANSFER_CLASSES, KINDS, AUTO_KINDS, guessKind, quoteCode, unitFactor, isAuto, DEBT_CLASS, CLASSES, CLASS_LABELS, ROLES, BUDGET_RULES, SPECIAL, DEFAULT_SETTINGS, loadSettings, num, round,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = Engine;

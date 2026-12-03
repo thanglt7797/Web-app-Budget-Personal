@@ -16,7 +16,7 @@
  *  5. Copy URL dạng https://script.google.com/macros/s/.../exec → dán vào biến GAS_URL trên Vercel
  */
 
-var APP_VERSION = '1.4.0';
+var APP_VERSION = '1.5.0';
 var SESSION_DAYS = 30;
 var HASH_ROUNDS = 300;          // định dạng cũ (v1) – tự nâng cấp lên v2 khi đăng nhập
 var HASH2_ROUNDS = 1000;        // v2: HMAC-SHA256 với khoá bí mật PEPPER (Script Properties, không nằm trong Sheet)
@@ -38,7 +38,7 @@ var TABLES = {
   InsuranceHistory: ['id', 'from_date', 'to_date', 'gross', 'ratio'],
   InflationCoef: ['id', 'year', 'coef'],
   LongTerm: ['id', 'year', 'recovery', 'housing', 'food', 'living', 'social', 'health', 'education', 'travel', 'family', 'obligations', 'advances', 'taxes', 'other', 'big1', 'big2', 'big3'],
-  Installments: ['id', 'name', 'total', 'months', 'paid_count', 'note'],
+  Installments: ['id', 'name', 'total', 'months', 'paid_count', 'note', 'kind', 'provider', 'account', 'first_due', 'rate', 'method', 'fee_pct', 'fee_once', 'fee_monthly', 'prepay_pct', 'down_payment'],
   Instruments: ['id', 'code', 'name', 'asset_class', 'account', 'unit', 'kind', 'auto_price'],
   Prices: ['id', 'code', 'month', 'price'],
   Trades: ['id', 'date', 'code', 'side', 'qty', 'price', 'fee', 'note', 'cash_account'],
@@ -46,7 +46,7 @@ var TABLES = {
 };
 var NUMERIC = ['opening_balance', 'credit_limit', 'interest_rate', 'sort', 'bank_balance', 'amount', 'seq', 'year', 'gross_main', 'ins_pct', 'gross_side',
   'bonus_main_months', 'bonus_side_months', 'dependents', 'gross_manual', 'gross', 'ratio', 'coef', 'recovery', 'housing', 'food', 'living', 'social', 'health',
-  'education', 'travel', 'family', 'obligations', 'advances', 'taxes', 'other', 'big1', 'big2', 'big3', 'total', 'months', 'paid_count', 'price', 'qty', 'fee', 'auto_price', 'buy', 'sell', 'principal', 'term_months', 'rate', 'early_rate'];
+  'education', 'travel', 'family', 'obligations', 'advances', 'taxes', 'other', 'big1', 'big2', 'big3', 'total', 'months', 'paid_count', 'price', 'qty', 'fee', 'auto_price', 'buy', 'sell', 'principal', 'term_months', 'rate', 'early_rate', 'fee_pct', 'fee_once', 'fee_monthly', 'prepay_pct', 'down_payment'];
 var SYS = {
   Users: ['user_id', 'email', 'name', 'pass_hash', 'salt', 'created_at', 'last_login', 'must_change'],
   Sessions: ['token', 'user_id', 'created_at', 'expires_at'],
@@ -138,7 +138,7 @@ function handle_(req) {
   // Đăng nhập bằng mã tạm: chỉ được đặt mật khẩu mới, chưa được đọc/ghi dữ liệu
   if (mustChange_(uid, a === 'load' ? findUser_('user_id', uid) : null)) throw new Error('MUST_CHANGE: Vui lòng đặt mật khẩu mới trước khi tiếp tục');
   switch (a) {
-    case 'load': return { ok: true, tables: loadAll_(uid), user: publicUser_(findUser_('user_id', uid)), market: marketForClient_() };
+    case 'load': return { ok: true, version: APP_VERSION, tables: loadAll_(uid), user: publicUser_(findUser_('user_id', uid)), market: marketForClient_() };
     case 'market': return { ok: true, market: marketForClient_() };
     case 'refreshMarket': return refreshMarket_(req);
     case 'save': return withLock_(function () { return { ok: true, saved: upsert_(uid, req.table, req.rows || []) }; });
