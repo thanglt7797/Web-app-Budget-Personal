@@ -92,6 +92,17 @@ try {
     ok(D2.status === 'closed' && D2.close_date === '2026-11-20', 'cập nhật trạng thái sổ');
     ok((await api({ action: 'batch', token: A, ops: [{ op: 'remove', table: 'Deposits', ids: ['live_dep'] }] })).ok && !(await api({ action: 'load', token: A })).tables.Deposits.length, 'xoá sổ tiết kiệm');
   } else ok(!process.env.EXPECT_DEPOSITS, 'máy chủ có bảng Deposits');
+  // trả góp nhiều hình thức (Apps Script 1.5.0)
+  if (process.env.EXPECT_VERSION >= '1.5.0') {
+    const ins = { id: 'live_inst', name: 'Điện thoại =SUM(1)', total: 10000000, months: 10, paid_count: 1, note: '', kind: 'finance', provider: 'Home Credit', account: 'Tài khoản A (chi tiêu)', first_due: '2026-12-10', rate: 0.24, method: 'flat', fee_pct: 0.01, fee_once: 500000, fee_monthly: 11000, prepay_pct: 0.05, down_payment: 3000000 };
+    ok((await api({ action: 'batch', token: A, ops: [{ op: 'save', table: 'Installments', rows: [ins] }] })).ok, 'lưu khoản trả góp có hình thức, lãi, phí');
+    const LI = await api({ action: 'load', token: A });
+    const I1 = LI.tables.Installments.find((x) => x.id === 'live_inst') || {};
+    ok(LI.version === '1.5.0', 'load trả về phiên bản máy chủ 1.5.0');
+    ok(['total', 'months', 'paid_count', 'rate', 'fee_pct', 'fee_once', 'fee_monthly', 'prepay_pct', 'down_payment'].every((k) => I1[k] === ins[k]) && I1.first_due === '2026-12-10' && I1.kind === 'finance' && I1.method === 'flat' && I1.name === ins.name, 'đọc lại trả góp đúng kiểu số, ngày, chữ (kể cả tên dạng công thức)');
+    ok(!(await api({ action: 'load', token: B })).tables.Installments.some((x) => x.id === 'live_inst'), 'B không thấy trả góp của A');
+    ok((await api({ action: 'batch', token: A, ops: [{ op: 'remove', table: 'Installments', ids: ['live_inst'] }] })).ok && !(await api({ action: 'load', token: A })).tables.Installments.some((x) => x.id === 'live_inst'), 'xoá khoản trả góp');
+  }
   ok(!(await api({ action: 'save', token: A, table: 'Users', rows: [{ id: 'x' }] })).ok, 'không ghi được bảng Users');
   ok(!(await api({ action: 'batch', token: A, ops: Array.from({ length: 41 }, () => ({ op: 'save', table: 'Budget', rows: [] })) })).ok, 'giới hạn số thao tác / lần');
   // giá thị trường
