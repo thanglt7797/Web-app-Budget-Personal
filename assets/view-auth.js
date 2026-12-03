@@ -6,7 +6,7 @@
   let prefill = '';            // email điền sẵn
   App.resetAuth = () => { mode = 'login'; notice = ''; };
   const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  const pwField = (name, label, ac) => `<label class="field"><span>${label}</span><input class="input" name="${name}" type="password" autocomplete="${ac}" minlength="6" required></label>`;
+  const pwField = (name, label, ac) => `<label class="field"><span>${label}</span>${App.pwWrap(`<input class="input" name="${name}" type="password" autocomplete="${ac}" autocapitalize="off" autocorrect="off" spellcheck="false" minlength="6" required>`)}</label>`;
 
   App.views.auth = () => {
     const reg = mode === 'register'; const fg = mode === 'forgot';
@@ -19,7 +19,7 @@
       ${notice && !reg && !fg ? `<div class="info-box" id="authNotice">${esc(notice)}</div>` : ''}
       <form id="authForm" novalidate>
         ${reg ? App.fieldHtml({ k: 'name', label: 'Tên hiển thị', placeholder: 'Ví dụ: Minh Anh' }) : ''}
-        <label class="field"><span>Email</span><input class="input" name="email" type="email" autocomplete="email" inputmode="email" value="${esc(prefill)}" required></label>
+        <label class="field"><span>Email</span><input class="input" name="email" type="email" autocomplete="username" inputmode="email" autocapitalize="off" value="${esc(prefill)}" required></label>
         ${fg ? '' : pwField('password', notice && !reg ? 'Mật khẩu hoặc mã trong email' : 'Mật khẩu', reg ? 'new-password' : 'current-password')}
         ${reg ? pwField('password2', 'Nhập lại mật khẩu', 'new-password') : ''}
         <div class="err-box hidden" id="authErr"></div>
@@ -65,7 +65,9 @@
         location.hash = '#/overview';
         if (App.state.session.mustChange) App.render(); else App.loadData();
       } catch (ex) {
-        show(ex.message);
+        show(/không đúng/.test(ex.message) && mode === 'login'
+          ? ex.message + '. Mật khẩu phân biệt chữ hoa, chữ thường và dấu cách. Nếu trình duyệt tự điền, bấm biểu tượng con mắt để xem lại, có thể đó là mật khẩu cũ. Quên mật khẩu thì bấm "Quên mật khẩu?" bên dưới.'
+          : ex.message);
         btn.disabled = false; btn.textContent = label;
       }
     });
@@ -79,6 +81,7 @@
       <h2>Đặt mật khẩu mới</h2>
       <p class="lead">Bạn vừa đăng nhập bằng mã tạm. Hãy đặt mật khẩu mới để tiếp tục sử dụng.</p>
       <form id="mcForm" novalidate>
+        ${App.userHidden(s.user && s.user.email)}
         ${pwField('pw1', 'Mật khẩu mới (tối thiểu 6 ký tự)', 'new-password')}
         ${pwField('pw2', 'Nhập lại mật khẩu mới', 'new-password')}
         <div class="err-box hidden" id="mcErr"></div>
@@ -101,7 +104,9 @@
       try {
         await API.setNewPassword(f.pw1);
         App.state.session = API.session();
-        App.toast('Đã lưu mật khẩu mới');
+        btn.textContent = 'Đang kiểm tra…';
+        const ok = await App.verifyNewPassword(App.state.session.user.email, f.pw1);
+        App.toast(ok ? 'Đã lưu mật khẩu mới và đăng nhập thử thành công. Lần sau hãy dùng mật khẩu này.' : 'Đã lưu mật khẩu mới', !ok);
         location.hash = '#/overview';
         App.loadData();
       } catch (ex) {

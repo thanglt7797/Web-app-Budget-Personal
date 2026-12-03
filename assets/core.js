@@ -65,6 +65,8 @@
     back: '<path d="M15 18l-6-6 6-6"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
     x: '<path d="M6 6l12 12M18 6L6 18"/>',
+    eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    eyeOff: '<path d="M3 3l18 18M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17.4 17.4 0 0 0 2 12s3.6 7 10 7a9.9 9.9 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
     filter: '<path d="M3 5h18l-7 8v6l-4 2v-8z"/>',
     download: '<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>',
     upload: '<path d="M12 16V4M7 9l5-5 5 5M4 21h16"/>',
@@ -128,7 +130,8 @@
       if (f.type === 'money' && v !== '') shown = typeof v === 'number' ? money(v) : v;
       if (f.type === 'pct' && v !== '') shown = typeof v === 'number' ? +(v * 100).toFixed(6) : v;
       const im = f.type === 'money' || f.type === 'pct' || f.type === 'num' ? 'inputmode="decimal"' : '';
-      inner = `<input class="input" id="${id}" name="${f.k}" type="${t}" ${im} value="${esc(shown)}" ${f.placeholder ? `placeholder="${esc(f.placeholder)}"` : ''} autocomplete="off" ${f.list ? `list="${f.list}"` : ''}>`;
+      inner = `<input class="input" id="${id}" name="${f.k}" type="${t}" ${im} value="${esc(shown)}" ${f.placeholder ? `placeholder="${esc(f.placeholder)}"` : ''} autocomplete="${f.ac || 'off'}" ${f.list ? `list="${f.list}"` : ''}>`;
+      if (t === 'password') inner = App.pwWrap(inner);
     }
     return `<label class="field" ${f.half ? 'data-half' : ''}><span>${esc(f.label)}${f.type === 'pct' ? ' (%)' : ''}</span>${inner}${f.hint ? `<div class="hint">${esc(f.hint)}</div>` : ''}</label>`;
   };
@@ -145,6 +148,27 @@
       else o[f.k] = s;
     });
     return o;
+  };
+  // ô mật khẩu có nút hiện / ẩn (để thấy trình duyệt đã tự điền gì)
+  App.pwWrap = (input) => `<div class="pw-wrap">${input}<button type="button" class="pw-eye" data-pw-eye aria-label="Hiện mật khẩu" title="Hiện / ẩn mật khẩu">${App.icon('eye')}</button></div>`;
+  // ô tên đăng nhập ẩn để trình quản lý mật khẩu (iPhone, Chrome) lưu mật khẩu mới đúng tài khoản
+  App.userHidden = (email) => `<input class="sr-only" type="email" name="username" autocomplete="username" value="${esc(email || '')}" tabindex="-1" aria-hidden="true" readonly>`;
+  if (typeof document !== 'undefined') document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-pw-eye]'); if (!b) return;
+    const inp = b.parentNode.querySelector('input'); const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password'; b.innerHTML = App.icon(show ? 'eyeOff' : 'eye'); b.setAttribute('aria-label', show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
+  });
+  // Sau khi đổi mật khẩu: đăng nhập thử bằng mật khẩu mới để chắc chắn máy chủ đã lưu, rồi dùng phiên mới
+  App.verifyNewPassword = async (email, pw) => {
+    try {
+      const r = await API.call('login', { email, password: pw });
+      if (!r || !r.token) return false;
+      try { await API.call('logout'); } catch (e) { /* phiên cũ */ }
+      API.setSession(Object.assign(API.session() || {}, { token: r.token, mustChange: false }));
+      App.state.session = API.session();
+      try { if (window.PasswordCredential && navigator.credentials) await navigator.credentials.store(new window.PasswordCredential({ id: email, password: pw })); } catch (e) { /* trình duyệt không hỗ trợ */ }
+      return true;
+    } catch (e) { return false; }
   };
   App.formSheet = ({ title, fields, values, onSave, onDelete, extra, saveLabel }) => {
     const v = values || {};

@@ -237,13 +237,20 @@
       App.commit(Object.keys(window.Schema.TABLES).map((k) => ({ op: 'replace', table: k, rows: [] })));
       App.toast('Đã xóa dữ liệu');
     },
-    changePw: () => App.formSheet({ title: 'Đổi mật khẩu', fields: [{ k: 'old', label: 'Mật khẩu hiện tại', type: 'password' }, { k: 'nw', label: 'Mật khẩu mới (tối thiểu 6 ký tự)', type: 'password' }],
+    changePw: () => App.formSheet({ title: 'Đổi mật khẩu', fields: [{ k: 'old', label: 'Mật khẩu hiện tại', type: 'password', ac: 'current-password' }, { k: 'nw', label: 'Mật khẩu mới (tối thiểu 6 ký tự)', type: 'password', ac: 'new-password' }, { k: 'nw2', label: 'Nhập lại mật khẩu mới', type: 'password', ac: 'new-password' }],
+      extra: App.userHidden(App.state.session && App.state.session.user && App.state.session.user.email),
       onSave: async (d, form) => {
-        try { await API.call('changePassword', { oldPassword: d.old, newPassword: d.nw }); App.toast('Đã đổi mật khẩu'); }
+        if (String(d.nw || '').length < 6) return 'Mật khẩu mới tối thiểu 6 ký tự';
+        if (d.nw !== d.nw2) return 'Hai mật khẩu mới chưa khớp';
+        try {
+          await API.call('changePassword', { oldPassword: d.old, newPassword: d.nw });
+          const ok = await App.verifyNewPassword(App.state.session.user.email, d.nw);
+          App.toast(ok ? 'Đã đổi mật khẩu và đăng nhập thử thành công' : 'Đã đổi mật khẩu', !ok);
+        }
         catch (e) { const eb = form.querySelector('.err-box'); eb.textContent = e.message; eb.classList.remove('hidden'); return false; }
       } }),
     deleteAccount: () => App.formSheet({ title: 'Xóa tài khoản', saveLabel: 'Xóa vĩnh viễn',
-      fields: [{ k: 'pw', label: 'Nhập mật khẩu để xác nhận', type: 'password' }],
+      fields: [{ k: 'pw', label: 'Nhập mật khẩu để xác nhận', type: 'password', ac: 'current-password' }],
       extra: '<div class="err-box" style="margin-top:8px">Tài khoản và toàn bộ dữ liệu sẽ bị xóa vĩnh viễn khỏi hệ thống, không thể khôi phục. Nên xuất bản sao lưu trước.</div>',
       onSave: async (d, form) => {
         try { await API.call('deleteAccount', { password: d.pw }); const uidk = 'mbp_cache_' + App.state.session.user.user_id; try { localStorage.removeItem(uidk); localStorage.removeItem(uidk + '_q'); } catch (x) { /* bỏ qua */ } App.state.queue = []; API.setSession(null); App.toast('Đã xóa tài khoản'); App.logout(true); }
